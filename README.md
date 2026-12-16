@@ -1,66 +1,156 @@
 # WorkScope
 
 **Organisational Operations Intelligence Platform** — connects fragmented
-business systems (GitHub, Jira, HR/CSV records), normalises their data into a
-consistent organisational model, and provides analytics plus an evidence-backed
-AI analyst on top.
+business systems (GitHub, HR/CSV records, later Jira), normalises their data
+into a consistent organisational model, and serves verifiable analytics on top.
+An evidence-backed AI analyst and a React dashboard follow in later phases.
+
+Data flows one way — **connectors → staging → canonical model → analytics** —
+with every row carrying lineage (`data_source_id`, `external_id`,
+`sync_run_id`) so any metric can be traced back to the record that produced it.
 
 ## Repository layout
 
 ```text
-├── backend/     Go services (api + ingestion worker) and AI tool layer
-├── frontend/    React + TypeScript app (Phase 4)
-├── docs/        Product spec, implementation plan, API spec, decisions
-├── deployments/ Dockerfiles and monitoring stack
-├── scripts/     Dev/seed/benchmark scripts
-└── docker-compose.yml
+├── backend/                    Go module (go 1.26)
+│   ├── services/
+│   │   ├── api/                REST API — auth, integrations, analytics, admin
+│   │   └── ingestion/          sync worker — scheduler, pipeline, retry
+│   ├── internal/               shared by both services
+│   │   ├── connectors/         provider contract + csvsync & github impls
+│   │   ├── credentials/        AES-256-GCM for connector secrets
+│   │   ├── datasources/        sources, sync_runs/jobs, external_records
+│   │   └── db/                 pool + embedded migrations
+│   └── ai/                     AI tool layer (Phase 5)
+├── frontend/                   React + TypeScript (Phase 4)
+├── docs/                       spec, implementation plan, OpenAPI, decisions
+├── deployments/                Dockerfiles
+├── scripts/                    dev.ps1 (Windows dev without make)
+└── docker-compose.yml          postgres + api + ingestion
 ```
 
 ## Quickstart
 
-Requires Docker. Local Go (1.24+) is optional — the API builds in-container.
+Requires Docker. Local Go is **not** needed — builds and tests run in
+`golang:1.26-alpine` containers (module + build caches are persisted in the
+`workscope-gomodcache` / `workscope-gobuildcache` volumes).
 
 ```bash
-docker compose up --build
+docker compose up --build        # postgres + api + ingestion
+curl http://localhost:8080/readyz  # {"status":"ready"}
 ```
 
-Then:
-
-```bash
-curl http://localhost:8080/healthz   # {"status":"ok"}
-curl http://localhost:8080/readyz    # {"status":"ready"}
-```
-
-The API applies database migrations automatically at startup. Seed the demo
-organisation and users:
+The API auto-applies migrations at boot (currently 6). Seed the demo org
+(idempotent — safe to re-run):
 
 ```bash
 docker compose exec api /bin/api seed
 ```
 
-Demo credentials (dev only): organisation slug `acme`,
-`admin@acme.test` / `viewer@acme.test`, password `workscope-dev`
-(override via `SEED_ADMIN_PASSWORD`).
+Demo credentials (dev only — override via env):
+organisation `acme`, `admin@acme.test` / `viewer@acme.test`, password
+`workscope-dev`.
 
 ```bash
-# log in
-curl -X POST http://localhost:8080/api/v1/auth/login \
+# log in (returns {"token": "..."} — send it as a Bearer token)
+TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"organisation":"acme","email":"admin@acme.test","password":"workscope-dev"}'
+  -d '{"organisation":"acme","email":"admin@acme.test","password":"workscope-dev"}' \
+  | python -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 
-# call with the returned token
-curl http://localhost:8080/api/v1/auth/me -H "Authorization: Bearer <token>"
+curl http://localhost:8080/api/v1/auth/me -H "Authorization: Bearer $TOKEN"
 ```
 
-Windows without make/Go: `./scripts/dev.ps1 <dev|down|psql|test|build>`.
+Windows without make: `./scripts/dev.ps1 <dev|down|psql|seed|test|itest|build>`.
+
+## Ingest data in ~30 seconds (CSV)
+
+```bash
+# 1. upload a CSV -> returns {"path": "/data/uploads/<id>.csv"}
+PATH=$(curl -s -X POST http://localhost:8080/api/v1/integrations/uploads \
+  -H "Authorization: Bearer $TOKEN" -F file=@requests.csv \
+  | python -c 'import json,sys; print(json.load(sys.stdin)["data"]["path"])')
+
+# 2. create a source (sync auto-queues; profiles: workforce_members |
+#    operational_requests)
+curl -X POST http://localhost:8080/api/v1/integrations \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"provider\":\"csv\",\"name\":\"ops\",\"configuration\":{\"path\":\"$PATH\",\"profile\":\"operational_requests\"}}"
+
+# 3. the worker picks it up -> check run history
+curl "http://localhost:8080/api/v1/integrations/<source-id>/sync-runs" \
+  -H "Authorization: Bearer $TOKEN"
+
+# 4. analytics
+curl "http://localhost:8080/api/v1/operations/overview?from=2025-11-01&to=2025-11-30" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+GitHub sources work the same way — `{"provider":"github", "configuration":
+{"owner":"acme","repos":["api","web"]}, "credentials":{"token":"ghp_..."}}`
+(`GITHUB_BASE_URL` can point the connector at a fixture/proxy). Credentials
+are AES-256-GCM encrypted at rest and never returned by the API.
+
+## API surface
+
+| Area | Routes |
+|---|---|
+| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
+| Integrations | CRUD `+/integrations{,/{id}}`, uploads, `/{id}/sync`, `/{id}/sync-runs`, `/{id}/health` |
+| Engineering | `/engineering/{overview,issues,issue-trends,pull-requests,review-metrics}` |
+| Operations | `/operations/{overview,requests,resolution-times,trends}` |
+| Analytics | `GET /analytics/metrics` — versioned metric definitions catalogue |
+| Admin | `/admin/users`, `/admin/data-quality{,/{id}/resolve}`, `/admin/identity-candidates{,/{id}}` |
+
+Conventions: `{data, meta}` envelopes, error envelope `{error:{code,message}}`,
+`from`/`to`/`granularity`/`page`/`page_size` query params, `meta.metric_keys`
+links every response to the definitions catalogue. Full contract:
+[`docs/api/openapi.yaml`](docs/api/openapi.yaml).
+
+**RBAC** — roles: `administrator`, `executive`, `department_manager`,
+`operations_analyst`, `engineering_analyst`, `viewer`. Reads are role-scoped;
+integration writes and `/admin/*` are admin-only. Session tokens are opaque
+256-bit values; only their SHA-256 is stored.
+
+## Testing
+
+```bash
+make test               # unit tests (in-container)
+make test-integration   # api e2e + pipeline suite vs real postgres
+./scripts/dev.ps1 itest # same on Windows
+```
+
+Integration tests need the compose postgres running and use the
+`INTEGRATION_DATABASE_URL` env var + `//go:build integration` tag. CI
+(`.github/workflows/ci.yml`) runs vet + unit tests + a postgres-backed
+integration job on every push.
+
+## Design tenets
+
+- **Idempotent ingestion** — re-syncs upsert on `(source, external_id)`;
+  verified live (run 2 → `records_processed: 0`).
+- **No auto-merges of uncertain identities** — fuzzy matches queue for admin
+  review (`member_identities` + data-quality findings).
+- **Privacy by construction** — analytics expose only repo/org aggregates;
+  no per-person productivity queries exist.
+- **Postgres-only infra** — sync scheduling uses `FOR UPDATE SKIP LOCKED`;
+  no Redis/queue dependency.
+
+## Status
+
+| Phase | Scope | State |
+|---|---|---|
+| 1 | Foundation: auth, RBAC, audit, migrations | ✅ done |
+| 2 | Connector framework, CSV + GitHub ingestion, sync lifecycle | ✅ done |
+| 3 | Canonical model, identity resolution, analytics APIs | ✅ done |
+| 4 | React frontend | next |
+| 5 | AI analyst (tool calling, evidence) | planned |
+| 6 | Production readiness (perf, security, CI/CD) | planned |
+| 7 | Post-MVP connectors (Jira, GitLab, Calendar) | planned |
 
 ## Docs
 
 - `docs/writing-block (1).md` — product spec & engineering blueprint
-- `docs/Implementation-Plan/` — phased plan, QA strategy, 10/10 bar, retrospectives
+- `docs/Implementation-Plan/` — phased plan, QA strategy, "10/10 bar", per-phase retrospectives
 - `docs/api/openapi.yaml` — REST contract
 - `docs/DECISIONS.md` — engineering decision log
-
-## Status
-
-Phase 1 — Engineering Foundation (in progress). See the implementation plan.
