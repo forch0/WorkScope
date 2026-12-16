@@ -21,6 +21,12 @@ psql:         ## Open psql in the postgres container
 seed:         ## Seed demo org, users, departments, teams (idempotent)
 	docker compose exec api /bin/api seed
 
+test-integration: ## Run integration tests against compose postgres
+	docker run --rm --network $(NETWORK) \
+		-v "$(CURDIR)/backend:/src" -v workscope-gomodcache:/go/pkg/mod -w /src \
+		-e "INTEGRATION_DATABASE_URL=postgres://workscope:workscope_dev_password@postgres:5432/postgres?sslmode=disable" \
+		golang:1.26-alpine go test -tags=integration -v ./services/api/cmd/api/
+
 migrate-up:   ## Apply all pending migrations (runs at api startup anyway)
 	docker run --rm -v "$(CURDIR)/backend/services/api/migrations:$(MIGRATE_PATH)" \
 		--network $(NETWORK) $(MIGRATE_IMG) -path=$(MIGRATE_PATH) -database "$(MIGRATE_URL)" up

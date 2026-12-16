@@ -28,6 +28,32 @@ jobs:
       - name: Build
         run: go build ./...
 
+  integration:
+    name: Integration tests (Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: workscope
+          POSTGRES_PASSWORD: workscope_dev_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U workscope -d postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+      - name: Integration tests
+        working-directory: backend
+        env:
+          INTEGRATION_DATABASE_URL: postgres://workscope:workscope_dev_password@localhost:5432/postgres?sslmode=disable
+        run: go test -tags=integration -v ./services/api/cmd/api/
+
   compose:
     name: Compose smoke
     runs-on: ubuntu-latest
