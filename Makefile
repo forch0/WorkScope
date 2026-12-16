@@ -1,0 +1,46 @@
+.PHONY: dev dev-build down psql seed test lint vet build migrate-up migrate-down openapi
+
+MIGRATE_IMG  := migrate/migrate:latest
+MIGRATE_URL  := postgres://workscope:workscope_dev_password@postgres:5432/workscope?sslmode=disable
+MIGRATE_PATH := /migrations
+NETWORK      := workscope-golang_default
+
+# Docker-first targets (no local Go needed)
+dev:          ## Start postgres + api + ingestion
+	docker compose up
+
+dev-build:    ## Rebuild images and start
+	docker compose up --build
+
+down:         ## Stop all services
+	docker compose down
+
+psql:         ## Open psql in the postgres container
+	docker compose exec postgres psql -U workscope -d workscope
+
+seed:         ## Seed demo org, users, departments, teams (idempotent)
+	docker compose exec api /bin/api seed
+
+migrate-up:   ## Apply all pending migrations (runs at api startup anyway)
+	docker run --rm -v "$(CURDIR)/backend/services/api/migrations:$(MIGRATE_PATH)" \
+		--network $(NETWORK) $(MIGRATE_IMG) -path=$(MIGRATE_PATH) -database "$(MIGRATE_URL)" up
+
+migrate-down: ## Roll back the last migration
+	docker run --rm -v "$(CURDIR)/backend/services/api/migrations:$(MIGRATE_PATH)" \
+		--network $(NETWORK) $(MIGRATE_IMG) -path=$(MIGRATE_PATH) -database "$(MIGRATE_URL)" down 1
+
+# Local targets (require Go toolchain)
+test:
+	cd backend && go test ./...
+
+lint:
+	cd backend && golangci-lint run ./...
+
+vet:
+	cd backend && go vet ./...
+
+build:
+	cd backend && go build ./...
+
+openapi:      ## Print the API spec path
+	@echo docs/api/openapi.yaml

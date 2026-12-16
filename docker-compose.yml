@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: workscope
+      POSTGRES_PASSWORD: workscope_dev_password
+      POSTGRES_DB: workscope
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workscope -d workscope"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: deployments/docker/Dockerfile.api
+    environment:
+      APP_ENV: development
+      PORT: 8080
+      LOG_LEVEL: debug
+      DATABASE_URL: postgres://workscope:workscope_dev_password@postgres:5432/workscope?sslmode=disable
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ingestion:
+    build:
+      context: .
+      dockerfile: deployments/docker/Dockerfile.ingestion
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: debug
+      DATABASE_URL: postgres://workscope:workscope_dev_password@postgres:5432/workscope?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # frontend service lands in Phase 4
+
+volumes:
+  pgdata:

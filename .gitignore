@@ -1,0 +1,10 @@
+.env
+*.exe
+bin/
+dist/
+coverage.out
+coverage.html
+node_modules/
+tmp/
+.DS_Store
+__debug*
