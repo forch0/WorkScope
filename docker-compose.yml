@@ -58,7 +58,7 @@ services:
       context: .
       dockerfile: deployments/Dockerfile.frontend
     ports:
-      - "3000:80"
+      - "3100:80"
     depends_on:
       - api
 
