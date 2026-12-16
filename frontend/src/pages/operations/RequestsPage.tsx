@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { Button } from "@heroui/react";
+import { Download } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { DataTable } from "../../components/DataTable";
 import { RangePicker, defaultRange } from "../../components/RangePicker";
+import { downloadCsv } from "../../lib/csv";
 import { useOpsRequests } from "../../hooks/queries";
 import type { OpsRequestRow } from "../../lib/types";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -61,6 +64,23 @@ export function OpsRequestsPage() {
           {select("Status", status, setStatus, ["open", "resolved", "reopened", "closed"])}
           {select("Category", category, setCategory, ["access", "hardware", "software", "facilities"])}
           <RangePicker {...range} onChange={(r) => { setRange({ from: r.from, to: r.to }); setPage(1); }} />
+          <Button
+            variant="ghost"
+            size="sm"
+            isDisabled={!reqs.data?.data.length}
+            onPress={() =>
+              downloadCsv(
+                "requests.csv",
+                ["id", "category", "status", "priority", "department", "created_at", "resolved_at"],
+                (reqs.data?.data ?? []).map((r) => [
+                  r.external_id, r.category, r.status, r.priority, r.department, r.created_at, r.resolved_at,
+                ]),
+              )
+            }
+          >
+            <Download className="size-4" aria-hidden />
+            Export
+          </Button>
         </div>
       </header>
       <DataTable

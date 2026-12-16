@@ -198,3 +198,20 @@ export interface IdentityCandidate {
   status: "unmapped" | "suggested" | "verified" | "rejected";
   created_at: string;
 }
+
+export interface AuditLogRow {
+  id: number;
+  actor_email: string | null;
+  action: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  metadata: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface OrgDepartment {
+  id: string;
+  name: string;
+  teams: { id: string; name: string }[];
+  member_count: number;
+}

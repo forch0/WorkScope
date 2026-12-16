@@ -159,12 +159,13 @@ func registerRoutes(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool) {
 	mux.Handle("POST /api/v1/admin/data-quality/{id}/resolve", requireAuth(requireAdmin(http.HandlerFunc(adminH.ResolveDQ))))
 	mux.Handle("GET /api/v1/admin/identity-candidates", requireAuth(requireAdmin(http.HandlerFunc(adminH.IdentityCandidates))))
 	mux.Handle("POST /api/v1/admin/identity-candidates/{id}", requireAuth(requireAdmin(http.HandlerFunc(adminH.ResolveIdentity))))
+	mux.Handle("GET /api/v1/admin/audit-logs", requireAuth(requireAdmin(http.HandlerFunc(adminH.AuditLogs))))
+	mux.Handle("GET /api/v1/admin/organisation", requireAuth(requireAdmin(http.HandlerFunc(adminH.Organisation))))
 
 	// Placeholder routes per spec §10.5 — handlers land in Phases 5/7.
 	// 501 keeps the OpenAPI surface honest early.
 	for _, route := range []string{
 		"POST /api/v1/intelligence/query",
-		"GET /api/v1/admin/audit-logs",
 		"GET /api/v1/delivery/overview",
 		"GET /api/v1/delivery/work-items",
 		"GET /api/v1/delivery/cycle-time",

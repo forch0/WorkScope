@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "../lib/api";
 import type {
+  AuditLogRow,
   DataSource,
   DqFinding,
   EngineeringOverview,
@@ -12,6 +13,7 @@ import type {
   OperationsOverview,
   OpsRequestRow,
   OpsTrendBucket,
+  OrgDepartment,
   PullRequestRow,
   ResolutionGroup,
   ReviewMetric,
@@ -230,6 +232,29 @@ export function useIdentityCandidates(status?: string) {
       api.get<Envelope<IdentityCandidate[]>>(
         `/admin/identity-candidates${qs({ status })}`,
       ),
+  });
+}
+
+export function useAuditLogs(params: {
+  action?: string;
+  actor?: string;
+  page?: number;
+  page_size?: number;
+}) {
+  return useQuery({
+    queryKey: ["admin", "audit-logs", params],
+    queryFn: () =>
+      api.get<Envelope<AuditLogRow[]>>(
+        `/admin/audit-logs${qs(params)}`,
+      ),
+  });
+}
+
+export function useOrganisation() {
+  return useQuery({
+    queryKey: ["admin", "organisation"],
+    queryFn: () =>
+      api.get<Envelope<OrgDepartment[]>>("/admin/organisation"),
   });
 }
 

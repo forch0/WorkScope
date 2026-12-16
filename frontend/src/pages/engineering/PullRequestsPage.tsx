@@ -1,8 +1,11 @@
 import { useState } from "react";
+import { Button } from "@heroui/react";
+import { Download } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { DataTable } from "../../components/DataTable";
 import { RangePicker, defaultRange } from "../../components/RangePicker";
-import { usePullRequests } from "../../hooks/queries";
+import { downloadCsv } from "../../lib/csv";
+import { usePullRequests, useReviewMetrics } from "../../hooks/queries";
 import type { PullRequestRow } from "../../lib/types";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -21,8 +24,20 @@ const cols: ColumnDef<PullRequestRow, any>[] = [
 export function EngPrsPage() {
   const [range, setRange] = useState(defaultRange(30));
   const [state, setState] = useState("");
+  const [repo, setRepo] = useState("");
   const [page, setPage] = useState(1);
-  const prs = usePullRequests({ ...range, state: state || undefined, page, page_size: 50 });
+  const prs = usePullRequests({
+    ...range,
+    state: state || undefined,
+    repo: repo || undefined,
+    page,
+    page_size: 50,
+  });
+  const repos = useReviewMetrics(range);
+
+  const repoNames = [
+    ...new Set((repos.data?.data ?? []).map((r) => r.repository)),
+  ].sort();
 
   return (
     <div className="space-y-6">
@@ -42,7 +57,37 @@ export function EngPrsPage() {
               <option value="closed">Closed</option>
             </select>
           </label>
+          <label className="flex flex-col gap-1 text-xs text-default-500">
+            Repository
+            <select
+              value={repo}
+              onChange={(e) => { setRepo(e.target.value); setPage(1); }}
+              className="rounded-md border border-default-300 bg-transparent px-2 py-1 text-sm"
+            >
+              <option value="">All</option>
+              {repoNames.map((r) => (
+                <option key={r} value={r}>{r}</option>
+              ))}
+            </select>
+          </label>
           <RangePicker {...range} onChange={(r) => { setRange({ from: r.from, to: r.to }); setPage(1); }} />
+          <Button
+            variant="ghost"
+            size="sm"
+            isDisabled={!prs.data?.data.length}
+            onPress={() =>
+              downloadCsv(
+                "pull-requests.csv",
+                ["id", "state", "repository", "created_at", "merged_at", "closed_at"],
+                (prs.data?.data ?? []).map((p) => [
+                  p.external_id, p.state, p.repository, p.created_at, p.merged_at, p.closed_at,
+                ]),
+              )
+            }
+          >
+            <Download className="size-4" aria-hidden />
+            Export
+          </Button>
         </div>
       </header>
       <DataTable

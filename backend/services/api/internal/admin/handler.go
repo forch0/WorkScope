@@ -251,6 +251,135 @@ func (h *Handler) ResolveIdentity(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// --- audit log ---------------------------------------------------------------
+
+type auditRow struct {
+	ID           int64           `json:"id"`
+	ActorEmail   *string         `json:"actor_email"`
+	Action       string          `json:"action"`
+	ResourceType *string         `json:"resource_type"`
+	ResourceID   *string         `json:"resource_id"`
+	Metadata     json.RawMessage `json:"metadata"`
+	CreatedAt    time.Time       `json:"created_at"`
+}
+
+// AuditLogs serves GET /api/v1/admin/audit-logs (?action=&page=&page_size=).
+func (h *Handler) AuditLogs(w http.ResponseWriter, r *http.Request) {
+	u, _ := users.FromContext(r.Context())
+	q := r.URL.Query()
+	where := `a.organisation_id = $1`
+	args := []any{u.OrganisationID}
+	if v := q.Get("action"); v != "" {
+		args = append(args, v)
+		where += ` AND a.action = $` + itoa(len(args))
+	}
+	if v := q.Get("actor"); v != "" {
+		args = append(args, v)
+		where += ` AND EXISTS (SELECT 1 FROM users ua WHERE ua.id = a.actor_id AND ua.email = $` + itoa(len(args)) + `)`
+	}
+	page, size := pageParams(r)
+
+	var total int64
+	if err := h.pool.QueryRow(r.Context(),
+		`SELECT count(*) FROM audit_logs a WHERE `+where, args...).Scan(&total); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "query failed")
+		return
+	}
+	listArgs := append(args, size, (page-1)*size)
+	rows, err := h.pool.Query(r.Context(), `
+		SELECT a.id, u2.email, a.action, a.resource_type, a.resource_id,
+		       a.metadata, a.created_at
+		FROM audit_logs a LEFT JOIN users u2 ON u2.id = a.actor_id
+		WHERE `+where+` ORDER BY a.id DESC
+		LIMIT $`+itoa(len(args)+1)+` OFFSET $`+itoa(len(args)+2), listArgs...)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "query failed")
+		return
+	}
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (auditRow, error) {
+		var it auditRow
+		err := row.Scan(&it.ID, &it.ActorEmail, &it.Action, &it.ResourceType,
+			&it.ResourceID, &it.Metadata, &it.CreatedAt)
+		return it, err
+	})
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "query failed")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"data": items,
+		"meta": map[string]any{"page": page, "page_size": size, "total": total},
+	})
+}
+
+// --- org structure -----------------------------------------------------------
+
+type orgDepartment struct {
+	ID     string     `json:"id"`
+	Name   string     `json:"name"`
+	Teams  []orgTeam  `json:"teams"`
+	Member int64      `json:"member_count"`
+}
+
+type orgTeam struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Organisation serves GET /api/v1/admin/organisation — departments with
+// their teams and member counts (admin view of the org structure).
+func (h *Handler) Organisation(w http.ResponseWriter, r *http.Request) {
+	u, _ := users.FromContext(r.Context())
+	ctx := r.Context()
+
+	rows, err := h.pool.Query(ctx, `
+		SELECT d.id, d.name,
+			(SELECT count(*) FROM members m
+			   JOIN teams t ON t.id = m.team_id
+			 WHERE t.department_id = d.id)
+		FROM departments d
+		WHERE d.organisation_id = $1 ORDER BY d.name`, u.OrganisationID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "query failed")
+		return
+	}
+	depts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (orgDepartment, error) {
+		var d orgDepartment
+		err := row.Scan(&d.ID, &d.Name, &d.Member)
+		d.Teams = []orgTeam{}
+		return d, err
+	})
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "query failed")
+		return
+	}
+
+	idx := make(map[string]int, len(depts))
+	for i := range depts {
+		idx[depts[i].ID] = i
+	}
+	rows, err = h.pool.Query(ctx, `
+		SELECT id, department_id, name FROM teams
+		WHERE organisation_id = $1 AND department_id IS NOT NULL
+		ORDER BY name`, u.OrganisationID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "query failed")
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t orgTeam
+		var deptID string
+		if err := rows.Scan(&t.ID, &deptID, &t.Name); err != nil {
+			break
+		}
+		if i, ok := idx[deptID]; ok {
+			depts[i].Teams = append(depts[i].Teams, t)
+		}
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"data": depts})
+}
+
 // --- helpers -----------------------------------------------------------------
 
 func pageParams(r *http.Request) (page, size int) {

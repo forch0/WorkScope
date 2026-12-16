@@ -39,4 +39,4 @@ src/
 ## Prod
 
 `deployments/Dockerfile.frontend` builds `dist/` and serves it via nginx on
-compose port **3000**; nginx proxies `/api/*` to the `api` service.
+compose port **3100**; nginx proxies `/api/*` to the `api` service.

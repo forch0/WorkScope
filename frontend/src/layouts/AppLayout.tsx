@@ -2,11 +2,13 @@ import { Button } from "@heroui/react";
 import {
   Activity,
   BarChart3,
+  FileClock,
   Gauge,
   GitPullRequest,
   KanbanSquare,
   LayoutDashboard,
   LogOut,
+  Network,
   Plug,
   ShieldCheck,
   Sparkles,
@@ -57,9 +59,11 @@ const NAV: NavGroup[] = [
     label: "Manage",
     items: [
       { to: "/integrations", label: "Integrations", icon: Plug },
+      { to: "/admin/organisation", label: "Organisation", icon: Network, roles: ADMIN_ROLES },
       { to: "/admin/users", label: "Users & Roles", icon: Users, roles: ADMIN_ROLES },
       { to: "/admin/data-quality", label: "Data Quality", icon: ShieldCheck, roles: ADMIN_ROLES },
       { to: "/admin/identities", label: "Identity Review", icon: ShieldCheck, roles: ADMIN_ROLES },
+      { to: "/admin/audit-logs", label: "Audit Logs", icon: FileClock, roles: ADMIN_ROLES },
     ],
   },
 ];
