@@ -8,3 +8,6 @@ node_modules/
 tmp/
 .DS_Store
 __debug*
+
+# Local planning/spec docs — kept out of the repo for now
+docs/
