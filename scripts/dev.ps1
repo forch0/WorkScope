@@ -18,7 +18,7 @@ switch ($Command) {
     "itest"     { docker run --rm --network workscope-golang_default `
                     -v "$root/backend:/src" -v workscope-gomodcache:/go/pkg/mod -w /src `
                     -e "INTEGRATION_DATABASE_URL=postgres://workscope:workscope_dev_password@postgres:5432/postgres?sslmode=disable" `
-                    golang:1.26-alpine go test -tags=integration -v ./services/api/cmd/api/ }
+                    golang:1.26-alpine go test -tags=integration -v ./services/api/cmd/api/ ./services/ingestion/internal/pipeline/ }
     "openapi"   { Write-Output "docs/api/openapi.yaml" }
     default {
         Write-Output "commands: dev, dev-build, down, psql, seed, test, itest, vet, build, lint, openapi"

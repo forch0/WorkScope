@@ -12,9 +12,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"workscope/internal/credentials"
+	"workscope/internal/datasources"
 	"workscope/services/api/internal/auth"
+	"workscope/services/api/internal/integrations"
 	"workscope/services/api/internal/platform/config"
-	"workscope/services/api/internal/platform/db"
+	"workscope/internal/db"
 	"workscope/services/api/internal/platform/httpx"
 	"workscope/services/api/internal/platform/logging"
 	"workscope/services/api/internal/users"
@@ -110,11 +113,27 @@ func registerRoutes(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool) {
 	mux.Handle("GET /api/v1/admin/users",
 		requireAuth(auth.RequireRole("administrator")(http.HandlerFunc(usersHandler.List))))
 
-	// Placeholder routes per spec §10.5 — handlers land in Phases 2–5.
+	aead, err := credentials.New(cfg.CredentialKey)
+	if err != nil {
+		panic("invalid CREDENTIAL_ENCRYPTION_KEY: " + err.Error())
+	}
+	admin := auth.RequireRole("administrator")
+	ih := integrations.NewHandler(datasources.NewStore(pool), aead, cfg.UploadDir,
+		auth.NewAuditor(pool), logging.New(cfg.LogLevel, cfg.Production()))
+
+	mux.Handle("POST /api/v1/integrations", requireAuth(admin(http.HandlerFunc(ih.Create))))
+	mux.Handle("GET /api/v1/integrations", requireAuth(http.HandlerFunc(ih.List)))
+	mux.Handle("GET /api/v1/integrations/{id}", requireAuth(http.HandlerFunc(ih.Get)))
+	mux.Handle("PATCH /api/v1/integrations/{id}", requireAuth(admin(http.HandlerFunc(ih.Update))))
+	mux.Handle("DELETE /api/v1/integrations/{id}", requireAuth(admin(http.HandlerFunc(ih.Delete))))
+	mux.Handle("POST /api/v1/integrations/{id}/sync", requireAuth(admin(http.HandlerFunc(ih.TriggerSync))))
+	mux.Handle("GET /api/v1/integrations/{id}/sync-runs", requireAuth(http.HandlerFunc(ih.SyncRuns)))
+	mux.Handle("GET /api/v1/integrations/{id}/health", requireAuth(http.HandlerFunc(ih.Health)))
+	mux.Handle("POST /api/v1/integrations/uploads", requireAuth(admin(http.HandlerFunc(ih.UploadCSV))))
+
+	// Placeholder routes per spec §10.5 — handlers land in Phases 3–5.
 	// 501 keeps the OpenAPI surface honest early.
 	for _, route := range []string{
-		"GET /api/v1/integrations",
-		"POST /api/v1/integrations",
 		"GET /api/v1/engineering/overview",
 		"GET /api/v1/operations/overview",
 		"POST /api/v1/intelligence/query",

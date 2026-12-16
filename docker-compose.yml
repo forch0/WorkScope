@@ -24,8 +24,12 @@ services:
       PORT: 8080
       LOG_LEVEL: debug
       DATABASE_URL: postgres://workscope:workscope_dev_password@postgres:5432/workscope?sslmode=disable
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-ZGV2LW9ubHktZG8tbm90LXVzZS1pbi1wcm9kLTEyMzQ=}
+      UPLOAD_DIR: /data/uploads
     ports:
       - "8080:8080"
+    volumes:
+      - uploads:/data/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -38,6 +42,13 @@ services:
       APP_ENV: development
       LOG_LEVEL: debug
       DATABASE_URL: postgres://workscope:workscope_dev_password@postgres:5432/workscope?sslmode=disable
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-ZGV2LW9ubHktZG8tbm90LXVzZS1pbi1wcm9kLTEyMzQ=}
+      WORKER_POLL_MS: 2000
+      WORKER_SWEEP_MS: 60000
+      WORKER_CONCURRENCY: 3
+      GITHUB_BASE_URL: ${GITHUB_BASE_URL:-}
+    volumes:
+      - uploads:/data/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,3 +57,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:

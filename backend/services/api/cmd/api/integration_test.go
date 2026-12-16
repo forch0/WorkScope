@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ import (
 	"workscope/services/api/internal/auth"
 	"workscope/services/api/internal/organisation"
 	"workscope/services/api/internal/platform/config"
-	"workscope/services/api/internal/platform/db"
+	"workscope/internal/db"
 	"workscope/services/api/internal/users"
 	"workscope/services/api/migrations"
 )
@@ -88,6 +89,7 @@ func newTestServer(t *testing.T) *testServer {
 	cfg := config.Config{
 		Env: "test", Port: 0, SessionTTL: time.Hour,
 		HTTPTimeout: 5 * time.Second, ShutdownGracePeriod: time.Second,
+		CredentialKey: "dGVzdC1jcmVkZW50aWFsLWtleQ==", UploadDir: t.TempDir(),
 	}
 	srv := newServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), pool)
 	ts := httptest.NewServer(srv.Handler)
@@ -220,6 +222,99 @@ func TestAPIIntegration(t *testing.T) {
 			if code != 401 {
 				t.Fatalf("token %q: expected 401, got %d", tok, code)
 			}
+		}
+	})
+
+	t.Run("integrations: create, list, trigger, RBAC, secret hygiene", func(t *testing.T) {
+		adminToken := s.login(t, "acme", "admin@acme.test", "workscope-dev")
+		viewerToken := s.login(t, "acme", "viewer@acme.test", "workscope-dev")
+
+		// viewer cannot create integrations
+		code, _ := s.req(t, http.MethodPost, "/api/v1/integrations",
+			map[string]any{"provider": "csv", "name": "x"}, viewerToken)
+		if code != 403 {
+			t.Fatalf("viewer create: expected 403, got %d", code)
+		}
+
+		// bad provider rejected
+		code, _ = s.req(t, http.MethodPost, "/api/v1/integrations",
+			map[string]any{"provider": "carrier-pigeon", "name": "x"}, adminToken)
+		if code != 400 {
+			t.Fatalf("bad provider: expected 400, got %d", code)
+		}
+
+		// github source with token credential
+		code, body := s.req(t, http.MethodPost, "/api/v1/integrations",
+			map[string]any{
+				"provider": "github", "name": "acme-gh",
+				"configuration": map[string]any{"owner": "acme", "repos": []string{"app"}},
+				"credentials":   map[string]any{"token": "ghp_supersecret"},
+			}, adminToken)
+		if code != 201 {
+			t.Fatalf("create github source: %d %v", code, body)
+		}
+		srcID, _ := body["id"].(string)
+		if srcID == "" {
+			t.Fatalf("no id in response: %v", body)
+		}
+		// credentials must never appear in API responses
+		if raw, _ := json.Marshal(body); strings.Contains(string(raw), "ghp_supersecret") {
+			t.Fatal("credential leaked in create response")
+		}
+
+		// initial sync job was enqueued
+		var pending int
+		if err := s.pool.QueryRow(s.ctx,
+			`SELECT count(*) FROM sync_jobs WHERE data_source_id = $1 AND status = 'pending'`,
+			srcID).Scan(&pending); err != nil {
+			t.Fatal(err)
+		}
+		if pending != 1 {
+			t.Fatalf("expected 1 pending job, got %d", pending)
+		}
+
+		// get + list
+		code, body = s.req(t, http.MethodGet, "/api/v1/integrations/"+srcID, nil, adminToken)
+		if code != 200 || body["provider"] != "github" {
+			t.Fatalf("get: %d %v", code, body)
+		}
+		if raw, _ := json.Marshal(body); strings.Contains(string(raw), "ghp_supersecret") {
+			t.Fatal("credential leaked in get response")
+		}
+		code, body = s.req(t, http.MethodGet, "/api/v1/integrations", nil, viewerToken)
+		if code != 200 {
+			t.Fatalf("viewer list: %d", code)
+		}
+
+		// manual sync trigger
+		code, _ = s.req(t, http.MethodPost, "/api/v1/integrations/"+srcID+"/sync", nil, adminToken)
+		if code != 202 {
+			t.Fatalf("trigger sync: %d", code)
+		}
+		code, body = s.req(t, http.MethodGet, "/api/v1/integrations/"+srcID+"/sync-runs", nil, adminToken)
+		if code != 200 {
+			t.Fatalf("sync-runs: %d", code)
+		}
+
+		// disable → trigger rejected
+		code, _ = s.req(t, http.MethodPatch, "/api/v1/integrations/"+srcID,
+			map[string]any{"status": "disabled"}, adminToken)
+		if code != 200 {
+			t.Fatalf("disable: %d", code)
+		}
+		code, _ = s.req(t, http.MethodPost, "/api/v1/integrations/"+srcID+"/sync", nil, adminToken)
+		if code != 409 {
+			t.Fatalf("sync on disabled: expected 409, got %d", code)
+		}
+
+		// delete
+		code, _ = s.req(t, http.MethodDelete, "/api/v1/integrations/"+srcID, nil, adminToken)
+		if code != 204 {
+			t.Fatalf("delete: %d", code)
+		}
+		code, _ = s.req(t, http.MethodGet, "/api/v1/integrations/"+srcID, nil, adminToken)
+		if code != 404 {
+			t.Fatalf("get deleted: expected 404, got %d", code)
 		}
 	})
 

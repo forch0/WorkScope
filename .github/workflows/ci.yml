@@ -52,7 +52,7 @@ jobs:
         working-directory: backend
         env:
           INTEGRATION_DATABASE_URL: postgres://workscope:workscope_dev_password@localhost:5432/postgres?sslmode=disable
-        run: go test -tags=integration -v ./services/api/cmd/api/
+        run: go test -tags=integration -v ./services/api/cmd/api/ ./services/ingestion/internal/pipeline/
 
   compose:
     name: Compose smoke
