@@ -16,11 +16,18 @@ switch ($Command) {
     "vet"       { Set-Location backend; go vet ./... }
     "build"     { Set-Location backend; go build ./... }
     "itest"     { docker run --rm --network workscope-golang_default `
-                    -v "$root/backend:/src" -v workscope-gomodcache:/go/pkg/mod -w /src `
+                    -v "$root/backend:/src" -v workscope-gomodcache:/go/pkg/mod `
+                    -v workscope-gobuildcache:/root/.cache/go-build -w /src `
                     -e "INTEGRATION_DATABASE_URL=postgres://workscope:workscope_dev_password@postgres:5432/postgres?sslmode=disable" `
                     golang:1.26-alpine go test -tags=integration -v ./services/api/cmd/api/ ./services/ingestion/internal/pipeline/ }
+    "test-docker" { docker run --rm -v "$root/backend:/src" -v workscope-gomodcache:/go/pkg/mod `
+                    -v workscope-gobuildcache:/root/.cache/go-build -w /src `
+                    golang:1.26-alpine go test ./... }
+    "vet-docker" { docker run --rm -v "$root/backend:/src" -v workscope-gomodcache:/go/pkg/mod `
+                    -v workscope-gobuildcache:/root/.cache/go-build -w /src `
+                    golang:1.26-alpine go vet ./... }
     "openapi"   { Write-Output "docs/api/openapi.yaml" }
     default {
-        Write-Output "commands: dev, dev-build, down, psql, seed, test, itest, vet, build, lint, openapi"
+        Write-Output "commands: dev, dev-build, down, psql, seed, test, itest, test-docker, vet-docker, vet, build, lint, openapi"
     }
 }

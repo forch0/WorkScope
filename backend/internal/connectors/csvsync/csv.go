@@ -191,6 +191,7 @@ func (c *Connector) rowToRecord(row []string, col map[string]int, line int) (con
 			"email": email, "name": get("name"),
 			"department": get("department"), "team": get("team"),
 			"role": get("role"), "employee_id": get("employee_id"),
+			"github": get("github"), // optional: verified identity mapping (§5.2)
 		})
 		return connectors.Record{EntityType: connectors.EntityMember, ExternalID: email, Payload: payload}, nil
 

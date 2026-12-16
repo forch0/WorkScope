@@ -15,13 +15,18 @@ func TestBackoffGrowsAndCaps(t *testing.T) {
 		if d > maxDelay {
 			t.Fatalf("attempt %d: delay %s exceeds cap", attempt, d)
 		}
-		if d < prev {
+		// Monotonic while uncapped; once the cap kicks in, jitter randomises
+		// within [maxDelay/2, maxDelay) — still bounded, no regression guard.
+		uncapped := baseDelay << (attempt - 1)
+		if uncapped <= maxDelay && d < prev {
 			t.Fatalf("attempt %d: delay regressed (%s < %s)", attempt, d, prev)
 		}
 		prev = d
 	}
-	if got := Backoff(20); got > maxDelay {
-		t.Fatalf("cap violated: %s", got)
+	for i := 0; i < 50; i++ {
+		if got := Backoff(20); got < maxDelay/2 || got > maxDelay {
+			t.Fatalf("capped delay out of band: %s", got)
+		}
 	}
 }
 

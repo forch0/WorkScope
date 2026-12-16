@@ -100,14 +100,21 @@ func RequireAuth(auth Servicer) func(http.Handler) http.Handler {
 
 // RequireRole enforces RBAC after RequireAuth (spec §12.2).
 func RequireRole(role string) func(http.Handler) http.Handler {
+	return RequireAnyRole(role)
+}
+
+// RequireAnyRole admits the request if the user holds any listed role.
+func RequireAnyRole(roles ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			u, _ := users.FromContext(r.Context())
-			if !u.HasRole(role) {
-				httpx.Error(w, http.StatusForbidden, "forbidden", "insufficient permissions")
-				return
+			for _, role := range roles {
+				if u.HasRole(role) {
+					next.ServeHTTP(w, r)
+					return
+				}
 			}
-			next.ServeHTTP(w, r)
+			httpx.Error(w, http.StatusForbidden, "forbidden", "insufficient permissions")
 		})
 	}
 }

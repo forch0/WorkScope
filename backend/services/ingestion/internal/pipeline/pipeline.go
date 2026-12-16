@@ -67,7 +67,7 @@ func (r *Runner) Run(ctx context.Context, src datasources.DataSource, conn conne
 	}
 
 	cursor := ""
-	norm := newNormaliser(r.pool, src.OrganisationID, src.ID)
+	norm := newNormaliser(r.pool, src.OrganisationID, src.ID, runID)
 	pages := 0
 	for {
 		select {
@@ -93,6 +93,7 @@ func (r *Runner) Run(ctx context.Context, src datasources.DataSource, conn conne
 		for _, rec := range fr.Records {
 			if rec.ExternalID == "" || rec.EntityType == "" {
 				res.Failed++
+				r.recordDQ(ctx, src, rec, "missing_field", "empty entity_type or external_id")
 				continue
 			}
 			changed, err := r.store.UpsertExternalRecord(ctx, src.OrganisationID, src.ID, datasources.ExternalRecord{
@@ -108,6 +109,7 @@ func (r *Runner) Run(ctx context.Context, src datasources.DataSource, conn conne
 				if err := r.normalise(ctx, norm, rec); err != nil {
 					r.log.Warn("normalise failed", "entity", rec.EntityType, "external_id", rec.ExternalID, "err", err)
 					res.Failed++
+					r.recordDQ(ctx, src, rec, "normalise_error", err.Error())
 					continue
 				}
 				res.Processed++
@@ -160,6 +162,24 @@ func (r *Runner) normalise(ctx context.Context, n *normaliser, rec connectors.Re
 		return n.upsertOperationalRequest(ctx, rec.ExternalID, payload)
 	default:
 		return nil // unknown entity types are staged but not projected
+	}
+}
+
+// recordDQ writes a data-quality finding (§5.2 — admin-visible via
+// /api/v1/admin/data-quality). Insert is dedup-guarded so repeated syncs of a
+// bad record don't spam the report.
+func (r *Runner) recordDQ(ctx context.Context, src datasources.DataSource, rec connectors.Record, issueType, detail string) {
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO data_quality_issues (organisation_id, data_source_id, entity_type, external_id, issue_type, detail)
+		SELECT $1, $2, $3, $4, $5, $6
+		WHERE NOT EXISTS (
+			SELECT 1 FROM data_quality_issues
+			WHERE organisation_id = $1 AND data_source_id = $2
+			  AND entity_type = $3 AND external_id = $4
+			  AND issue_type = $5 AND resolved_at IS NULL)`,
+		src.OrganisationID, src.ID, rec.EntityType, rec.ExternalID, issueType, detail)
+	if err != nil {
+		r.log.Warn("data-quality insert failed", "err", err)
 	}
 }
 

@@ -1,0 +1,10 @@
+DROP TABLE IF EXISTS metric_definitions;
+ALTER TABLE members              DROP COLUMN IF EXISTS sync_run_id;
+ALTER TABLE operational_requests DROP COLUMN IF EXISTS sync_run_id;
+ALTER TABLE pull_requests        DROP COLUMN IF EXISTS sync_run_id;
+ALTER TABLE issues               DROP COLUMN IF EXISTS sync_run_id;
+ALTER TABLE repositories         DROP COLUMN IF EXISTS sync_run_id;
+DROP TABLE IF EXISTS data_quality_issues;
+DROP TABLE IF EXISTS member_identities;
+DROP TABLE IF EXISTS work_items;
+DROP TABLE IF EXISTS projects;

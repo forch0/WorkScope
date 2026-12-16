@@ -14,8 +14,12 @@ import (
 
 	"workscope/internal/credentials"
 	"workscope/internal/datasources"
+	"workscope/services/api/internal/admin"
+	"workscope/services/api/internal/analytics"
 	"workscope/services/api/internal/auth"
+	"workscope/services/api/internal/engineering"
 	"workscope/services/api/internal/integrations"
+	"workscope/services/api/internal/operations"
 	"workscope/services/api/internal/platform/config"
 	"workscope/internal/db"
 	"workscope/services/api/internal/platform/httpx"
@@ -117,27 +121,55 @@ func registerRoutes(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool) {
 	if err != nil {
 		panic("invalid CREDENTIAL_ENCRYPTION_KEY: " + err.Error())
 	}
-	admin := auth.RequireRole("administrator")
+	requireAdmin := auth.RequireRole("administrator")
 	ih := integrations.NewHandler(datasources.NewStore(pool), aead, cfg.UploadDir,
 		auth.NewAuditor(pool), logging.New(cfg.LogLevel, cfg.Production()))
 
-	mux.Handle("POST /api/v1/integrations", requireAuth(admin(http.HandlerFunc(ih.Create))))
+	mux.Handle("POST /api/v1/integrations", requireAuth(requireAdmin(http.HandlerFunc(ih.Create))))
 	mux.Handle("GET /api/v1/integrations", requireAuth(http.HandlerFunc(ih.List)))
 	mux.Handle("GET /api/v1/integrations/{id}", requireAuth(http.HandlerFunc(ih.Get)))
-	mux.Handle("PATCH /api/v1/integrations/{id}", requireAuth(admin(http.HandlerFunc(ih.Update))))
-	mux.Handle("DELETE /api/v1/integrations/{id}", requireAuth(admin(http.HandlerFunc(ih.Delete))))
-	mux.Handle("POST /api/v1/integrations/{id}/sync", requireAuth(admin(http.HandlerFunc(ih.TriggerSync))))
+	mux.Handle("PATCH /api/v1/integrations/{id}", requireAuth(requireAdmin(http.HandlerFunc(ih.Update))))
+	mux.Handle("DELETE /api/v1/integrations/{id}", requireAuth(requireAdmin(http.HandlerFunc(ih.Delete))))
+	mux.Handle("POST /api/v1/integrations/{id}/sync", requireAuth(requireAdmin(http.HandlerFunc(ih.TriggerSync))))
 	mux.Handle("GET /api/v1/integrations/{id}/sync-runs", requireAuth(http.HandlerFunc(ih.SyncRuns)))
 	mux.Handle("GET /api/v1/integrations/{id}/health", requireAuth(http.HandlerFunc(ih.Health)))
-	mux.Handle("POST /api/v1/integrations/uploads", requireAuth(admin(http.HandlerFunc(ih.UploadCSV))))
+	mux.Handle("POST /api/v1/integrations/uploads", requireAuth(requireAdmin(http.HandlerFunc(ih.UploadCSV))))
 
-	// Placeholder routes per spec §10.5 — handlers land in Phases 3–5.
+	// Analytics (§6): aggregate-only surfaces, role-scoped per domain.
+	eng := engineering.NewHandler(pool)
+	engRole := auth.RequireAnyRole("administrator", "executive", "engineering_analyst", "viewer")
+	mux.Handle("GET /api/v1/engineering/overview", requireAuth(engRole(http.HandlerFunc(eng.Overview))))
+	mux.Handle("GET /api/v1/engineering/issues", requireAuth(engRole(http.HandlerFunc(eng.Issues))))
+	mux.Handle("GET /api/v1/engineering/issue-trends", requireAuth(engRole(http.HandlerFunc(eng.IssueTrends))))
+	mux.Handle("GET /api/v1/engineering/pull-requests", requireAuth(engRole(http.HandlerFunc(eng.PullRequests))))
+	mux.Handle("GET /api/v1/engineering/review-metrics", requireAuth(engRole(http.HandlerFunc(eng.ReviewMetrics))))
+
+	ops := operations.NewHandler(pool)
+	opsRole := auth.RequireAnyRole("administrator", "executive", "operations_analyst", "department_manager", "viewer")
+	mux.Handle("GET /api/v1/operations/overview", requireAuth(opsRole(http.HandlerFunc(ops.Overview))))
+	mux.Handle("GET /api/v1/operations/requests", requireAuth(opsRole(http.HandlerFunc(ops.Requests))))
+	mux.Handle("GET /api/v1/operations/resolution-times", requireAuth(opsRole(http.HandlerFunc(ops.ResolutionTimes))))
+	mux.Handle("GET /api/v1/operations/trends", requireAuth(opsRole(http.HandlerFunc(ops.Trends))))
+
+	defs := analytics.NewDefinitionsHandler(pool)
+	mux.Handle("GET /api/v1/analytics/metrics", requireAuth(http.HandlerFunc(defs.List)))
+
+	adminH := admin.NewHandler(pool)
+	mux.Handle("GET /api/v1/admin/data-quality", requireAuth(requireAdmin(http.HandlerFunc(adminH.DataQuality))))
+	mux.Handle("POST /api/v1/admin/data-quality/{id}/resolve", requireAuth(requireAdmin(http.HandlerFunc(adminH.ResolveDQ))))
+	mux.Handle("GET /api/v1/admin/identity-candidates", requireAuth(requireAdmin(http.HandlerFunc(adminH.IdentityCandidates))))
+	mux.Handle("POST /api/v1/admin/identity-candidates/{id}", requireAuth(requireAdmin(http.HandlerFunc(adminH.ResolveIdentity))))
+
+	// Placeholder routes per spec §10.5 — handlers land in Phases 5/7.
 	// 501 keeps the OpenAPI surface honest early.
 	for _, route := range []string{
-		"GET /api/v1/engineering/overview",
-		"GET /api/v1/operations/overview",
 		"POST /api/v1/intelligence/query",
 		"GET /api/v1/admin/audit-logs",
+		"GET /api/v1/delivery/overview",
+		"GET /api/v1/delivery/work-items",
+		"GET /api/v1/delivery/cycle-time",
+		"GET /api/v1/delivery/lead-time",
+		"GET /api/v1/delivery/work-in-progress",
 	} {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
 			httpx.NotImplemented(w)

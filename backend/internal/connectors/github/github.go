@@ -140,15 +140,21 @@ type ghRepo struct {
 	UpdatedAt     *string `json:"updated_at"`
 }
 
+type ghUser struct {
+	Login string `json:"login"`
+}
+
 type ghIssue struct {
-	ID        int64   `json:"id"`
-	Number    int     `json:"number"`
-	Title     string  `json:"title"`
-	State     string  `json:"state"`
-	CreatedAt *string `json:"created_at"`
-	ClosedAt  *string `json:"closed_at"`
-	UpdatedAt *string `json:"updated_at"`
-	IsPR      bool    // derived from presence of "pull_request"
+	ID        int64    `json:"id"`
+	Number    int      `json:"number"`
+	Title     string   `json:"title"`
+	State     string   `json:"state"`
+	CreatedAt *string  `json:"created_at"`
+	ClosedAt  *string  `json:"closed_at"`
+	UpdatedAt *string  `json:"updated_at"`
+	User      ghUser   `json:"user"`
+	Assignees []ghUser `json:"assignees"`
+	IsPR      bool     // derived from presence of "pull_request"
 	Labels    []struct {
 		Name string `json:"name"`
 	} `json:"labels"`
@@ -170,13 +176,15 @@ func (i *ghIssue) UnmarshalJSON(b []byte) error {
 }
 
 type ghPull struct {
-	ID        int64   `json:"id"`
-	Number    int     `json:"number"`
-	State     string  `json:"state"`
-	CreatedAt *string `json:"created_at"`
-	MergedAt  *string `json:"merged_at"`
-	ClosedAt  *string `json:"closed_at"`
-	UpdatedAt *string `json:"updated_at"`
+	ID        int64    `json:"id"`
+	Number    int      `json:"number"`
+	State     string   `json:"state"`
+	CreatedAt *string  `json:"created_at"`
+	MergedAt  *string  `json:"merged_at"`
+	ClosedAt  *string  `json:"closed_at"`
+	UpdatedAt *string  `json:"updated_at"`
+	User      ghUser   `json:"user"`
+	Assignees []ghUser `json:"assignees"`
 }
 
 // --- cursor ------------------------------------------------------------------

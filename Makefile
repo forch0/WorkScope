@@ -23,9 +23,20 @@ seed:         ## Seed demo org, users, departments, teams (idempotent)
 
 test-integration: ## Run integration tests against compose postgres
 	docker run --rm --network $(NETWORK) \
-		-v "$(CURDIR)/backend:/src" -v workscope-gomodcache:/go/pkg/mod -w /src \
+		-v "$(CURDIR)/backend:/src" -v workscope-gomodcache:/go/pkg/mod \
+		-v workscope-gobuildcache:/root/.cache/go-build -w /src \
 		-e "INTEGRATION_DATABASE_URL=postgres://workscope:workscope_dev_password@postgres:5432/postgres?sslmode=disable" \
 		golang:1.26-alpine go test -tags=integration -v ./services/api/cmd/api/ ./services/ingestion/internal/pipeline/
+
+test-docker:  ## Unit tests in-container (no local Go needed)
+	docker run --rm -v "$(CURDIR)/backend:/src" -v workscope-gomodcache:/go/pkg/mod \
+		-v workscope-gobuildcache:/root/.cache/go-build -w /src \
+		golang:1.26-alpine go test ./...
+
+vet-docker:   ## go vet in-container
+	docker run --rm -v "$(CURDIR)/backend:/src" -v workscope-gomodcache:/go/pkg/mod \
+		-v workscope-gobuildcache:/root/.cache/go-build -w /src \
+		golang:1.26-alpine go vet ./...
 
 migrate-up:   ## Apply all pending migrations (runs at api startup anyway)
 	docker run --rm -v "$(CURDIR)/backend/services/api/migrations:$(MIGRATE_PATH)" \
