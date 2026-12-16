@@ -61,3 +61,13 @@ build:
 
 openapi:      ## Print the API spec path
 	@echo docs/api/openapi.yaml
+
+# --- frontend (local Node required) ---
+fdev:         ## Start the Vite dev server (proxy /api -> :8080)
+	cd frontend && npm run dev
+
+fbuild:       ## Typecheck + production build
+	cd frontend && npm run build
+
+ftest:        ## Frontend unit tests (Vitest)
+	cd frontend && npm test

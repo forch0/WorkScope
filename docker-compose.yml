@@ -53,7 +53,14 @@ services:
       postgres:
         condition: service_healthy
 
-  # frontend service lands in Phase 4
+  frontend:
+    build:
+      context: .
+      dockerfile: deployments/Dockerfile.frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
 
 volumes:
   pgdata:

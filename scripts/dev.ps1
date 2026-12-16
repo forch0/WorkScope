@@ -27,7 +27,10 @@ switch ($Command) {
                     -v workscope-gobuildcache:/root/.cache/go-build -w /src `
                     golang:1.26-alpine go vet ./... }
     "openapi"   { Write-Output "docs/api/openapi.yaml" }
+    "fdev"      { Set-Location frontend; npm run dev }
+    "fbuild"    { Set-Location frontend; npm run build }
+    "ftest"     { Set-Location frontend; npm test }
     default {
-        Write-Output "commands: dev, dev-build, down, psql, seed, test, itest, test-docker, vet-docker, vet, build, lint, openapi"
+        Write-Output "commands: dev, dev-build, down, psql, seed, test, itest, test-docker, vet-docker, vet, build, lint, openapi, fdev, fbuild, ftest"
     }
 }
