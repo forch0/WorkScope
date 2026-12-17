@@ -51,8 +51,8 @@ const AdminOrganisationPage = lazy(() =>
 const IntelligencePage = lazy(() =>
   import("./pages/IntelligencePage").then((m) => ({ default: m.IntelligencePage })),
 );
-const PlaceholderPage = lazy(() =>
-  import("./pages/PlaceholderPage").then((m) => ({ default: m.PlaceholderPage })),
+const DeliveryPage = lazy(() =>
+  import("./pages/delivery/DeliveryPage").then((m) => ({ default: m.DeliveryPage })),
 );
 
 function RequireAuth({ children }: { children: ReactElement }) {
@@ -79,7 +79,7 @@ export default function App() {
           <Route path="engineering" element={<EngOverviewPage />} />
           <Route path="engineering/issues" element={<EngIssuesPage />} />
           <Route path="engineering/pull-requests" element={<EngPrsPage />} />
-          <Route path="delivery" element={<PlaceholderPage title="Delivery" note="Requires the Jira integration — lands in Phase 7." />} />
+          <Route path="delivery" element={<DeliveryPage />} />
           <Route path="operations" element={<OpsOverviewPage />} />
           <Route path="operations/requests" element={<OpsRequestsPage />} />
           <Route path="operations/resolution" element={<OpsResolutionPage />} />

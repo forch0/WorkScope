@@ -6,6 +6,7 @@ import type {
   Conversation,
   ConversationMessage,
   DataSource,
+  DeliveryOverview,
   DqFinding,
   EngineeringOverview,
   Envelope,
@@ -17,11 +18,14 @@ import type {
   OpsRequestRow,
   OpsTrendBucket,
   OrgDepartment,
+  ProjectDuration,
+  ProjectWIP,
   PullRequestRow,
   ResolutionGroup,
   ReviewMetric,
   SyncRun,
   User,
+  WorkItemRow,
 } from "../lib/types";
 
 // type alias (not interface) so call sites satisfy qs()'s Record signature.
@@ -198,6 +202,62 @@ export function useOpsTrends(f: RangeFilter) {
     queryKey: ["ops", "trends", f],
     queryFn: () =>
       api.get<Envelope<OpsTrendBucket[]>>(`/operations/trends${qs(f)}`),
+  });
+}
+
+// --- delivery (§6.2, Jira work items) -----------------------------------------
+
+export function useDeliveryOverview(f: RangeFilter) {
+  return useQuery({
+    queryKey: ["delivery", "overview", f],
+    queryFn: () =>
+      api.get<Envelope<DeliveryOverview>>(`/delivery/overview${qs(f)}`),
+  });
+}
+
+export function useDeliveryWorkItems(
+  f: RangeFilter & {
+    status?: string;
+    project?: string;
+    item_type?: string;
+    blocked?: boolean;
+    page?: number;
+    page_size?: number;
+  },
+) {
+  return useQuery({
+    queryKey: ["delivery", "work-items", f],
+    queryFn: () =>
+      api.get<Envelope<WorkItemRow[]>>(
+        `/delivery/work-items${qs({
+          ...f,
+          blocked: f.blocked ? "true" : undefined,
+        })}`,
+      ),
+  });
+}
+
+export function useDeliveryCycleTime(f: RangeFilter) {
+  return useQuery({
+    queryKey: ["delivery", "cycle-time", f],
+    queryFn: () =>
+      api.get<Envelope<ProjectDuration[]>>(`/delivery/cycle-time${qs(f)}`),
+  });
+}
+
+export function useDeliveryLeadTime(f: RangeFilter) {
+  return useQuery({
+    queryKey: ["delivery", "lead-time", f],
+    queryFn: () =>
+      api.get<Envelope<ProjectDuration[]>>(`/delivery/lead-time${qs(f)}`),
+  });
+}
+
+export function useDeliveryWIP(f: RangeFilter) {
+  return useQuery({
+    queryKey: ["delivery", "wip", f],
+    queryFn: () =>
+      api.get<Envelope<ProjectWIP[]>>(`/delivery/work-in-progress${qs(f)}`),
   });
 }
 

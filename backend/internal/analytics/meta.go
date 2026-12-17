@@ -44,13 +44,13 @@ func ListDefinitions(ctx context.Context, pool *pgxpool.Pool, domain string) ([]
 // Meta is the response envelope header every analytical endpoint returns —
 // carries reporting period + freshness for §5.2 lineage/verifiability.
 type Meta struct {
-	Range       Range      `json:"range"`
+	Range       Range       `json:"range"`
 	Granularity Granularity `json:"granularity,omitempty"`
-	GeneratedAt time.Time  `json:"generated_at"`
-	Metrics     []string   `json:"metric_keys,omitempty"`
-	Page        *PageMeta  `json:"page,omitempty"`
-	Previous    *Range     `json:"previous_range,omitempty"`
-	Freshness   *Freshness `json:"freshness,omitempty"`
+	GeneratedAt time.Time   `json:"generated_at"`
+	Metrics     []string    `json:"metric_keys,omitempty"`
+	Page        *PageMeta   `json:"page,omitempty"`
+	Previous    *Range      `json:"previous_range,omitempty"`
+	Freshness   *Freshness  `json:"freshness,omitempty"`
 }
 
 type PageMeta struct {

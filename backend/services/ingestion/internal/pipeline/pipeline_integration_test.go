@@ -68,8 +68,8 @@ func provision(t *testing.T) (*pgxpool.Pool, context.Context) {
 
 // fakeConnector emits a scripted page sequence for a run.
 type fakeConnector struct {
-	pages   []connectors.FetchResult
-	idx     int
+	pages    []connectors.FetchResult
+	idx      int
 	fetchErr error // returned on every Fetch when set
 }
 
@@ -135,7 +135,7 @@ func TestPipelineLifecycleAndIdempotency(t *testing.T) {
 				Payload: payload(map[string]any{
 					"repo_external_id": 1001, "number": 1, "state": "closed",
 					"created_at": "2025-01-01T00:00:00Z",
-					"merged_at":      "2025-01-02T00:00:00Z"})},
+					"merged_at":  "2025-01-02T00:00:00Z"})},
 		},
 		HasMore: false,
 	}}}

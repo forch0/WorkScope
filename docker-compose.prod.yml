@@ -1,0 +1,47 @@
+# Production overlay — apply on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Differences vs dev:
+#   - APP_ENV=production (JSON logs at info level)
+#   - no host port published for postgres (internal only)
+#   - Grafana admin password must come from env
+#   - images tagged by VERSION instead of rebuilt
+#
+# Terminate TLS at a reverse proxy in front of `frontend` (nginx example in
+# docs/RUNBOOK.md §TLS). DATABASE_URL + CREDENTIAL_ENCRYPTION_KEY must be real
+# secrets — the .env.example defaults are dev-only.
+services:
+  api:
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: info
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in production}
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:?required}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    restart: unless-stopped
+
+  ingestion:
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: info
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in production}
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:?required}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      WORKER_METRICS_ADDR: ":8090"
+    restart: unless-stopped
+
+  postgres:
+    ports: !reset []   # do not expose Postgres on the host
+    restart: unless-stopped
+
+  frontend:
+    restart: unless-stopped
+
+  prometheus:
+    restart: unless-stopped
+    ports: !reset []   # scrape only inside the compose network
+
+  grafana:
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?required}
+    restart: unless-stopped

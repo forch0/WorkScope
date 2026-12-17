@@ -11,25 +11,31 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"workscope/ai"
 	"workscope/ai/tools"
 	"workscope/internal/credentials"
 	"workscope/internal/datasources"
+	"workscope/internal/db"
+	"workscope/internal/observability"
 	"workscope/services/api/internal/admin"
 	"workscope/services/api/internal/auth"
+	"workscope/services/api/internal/delivery"
 	"workscope/services/api/internal/engineering"
 	"workscope/services/api/internal/integrations"
 	"workscope/services/api/internal/intelligence"
 	"workscope/services/api/internal/metricdefs"
 	"workscope/services/api/internal/operations"
 	"workscope/services/api/internal/platform/config"
-	"workscope/internal/db"
 	"workscope/services/api/internal/platform/httpx"
 	"workscope/services/api/internal/platform/logging"
 	"workscope/services/api/internal/users"
 	"workscope/services/api/migrations"
 )
+
+// version is stamped at build time: -ldflags "-X main.version=$(git rev-parse HEAD)"
+var version = "dev"
 
 func main() {
 	if err := run(); err != nil {
@@ -48,6 +54,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	cfg.Version = version
 	if err := db.Migrate(cfg.DatabaseURL, migrations.FS); err != nil {
 		return err
 	}
@@ -60,8 +67,20 @@ func run() error {
 	defer pool.Close()
 	log.Info("database connected")
 
-	if len(os.Args) > 1 && os.Args[1] == "seed" {
-		return seed(ctx, pool)
+	observability.Register(prometheus.DefaultRegisterer, pool)
+	shutdownTracing, err := observability.InitTracing(ctx, "workscope-api", cfg.OTLPEndpoint)
+	if err != nil {
+		return fmt.Errorf("init tracing: %w", err)
+	}
+	defer func() { _ = shutdownTracing(context.Background()) }()
+
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "seed":
+			return seed(ctx, pool)
+		case "rekey":
+			return rekey(ctx, pool, cfg.CredentialKey)
+		}
 	}
 
 	srv := newServer(cfg, log, pool)
@@ -84,16 +103,18 @@ func newServer(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool) *http.Se
 	mux := http.NewServeMux()
 	registerRoutes(mux, cfg, pool)
 	return &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           httpx.Chain(httpx.Timeout(cfg.HTTPTimeout)(mux), log),
+		Addr: fmt.Sprintf(":%d", cfg.Port),
+		Handler: httpx.Chain(
+			httpx.Timeout(cfg.HTTPTimeout)(observability.InstrumentedMux(mux)), log),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 }
 
 func registerRoutes(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "version": cfg.Version})
 	})
+	mux.Handle("GET /metrics", observability.MetricsHandler())
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		if err := pool.Ping(r.Context()); err != nil {
 			httpx.Error(w, http.StatusServiceUnavailable, "not_ready", "database unreachable")
@@ -175,17 +196,13 @@ func registerRoutes(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool) {
 	mux.Handle("GET /api/v1/intelligence/conversations", requireAuth(http.HandlerFunc(ih2.Conversations)))
 	mux.Handle("GET /api/v1/intelligence/conversations/{id}", requireAuth(http.HandlerFunc(ih2.Conversation)))
 
-	// Placeholder routes per spec §10.5 — handlers land in Phase 7.
-	// 501 keeps the OpenAPI surface honest early.
-	for _, route := range []string{
-		"GET /api/v1/delivery/overview",
-		"GET /api/v1/delivery/work-items",
-		"GET /api/v1/delivery/cycle-time",
-		"GET /api/v1/delivery/lead-time",
-		"GET /api/v1/delivery/work-in-progress",
-	} {
-		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
-			httpx.NotImplemented(w)
-		})
-	}
+	// Delivery analytics (§6.2): work items from delivery providers (Jira).
+	del := delivery.NewHandler(pool)
+	delRole := auth.RequireAnyRole("administrator", "executive", "engineering_analyst",
+		"operations_analyst", "department_manager", "viewer")
+	mux.Handle("GET /api/v1/delivery/overview", requireAuth(delRole(http.HandlerFunc(del.Overview))))
+	mux.Handle("GET /api/v1/delivery/work-items", requireAuth(delRole(http.HandlerFunc(del.WorkItems))))
+	mux.Handle("GET /api/v1/delivery/cycle-time", requireAuth(delRole(http.HandlerFunc(del.CycleTime))))
+	mux.Handle("GET /api/v1/delivery/lead-time", requireAuth(delRole(http.HandlerFunc(del.LeadTime))))
+	mux.Handle("GET /api/v1/delivery/work-in-progress", requireAuth(delRole(http.HandlerFunc(del.WorkInProgress))))
 }

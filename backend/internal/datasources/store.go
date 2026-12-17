@@ -16,17 +16,17 @@ import (
 )
 
 type DataSource struct {
-	ID            string          `json:"id"`
-	OrganisationID string         `json:"organisation_id"`
-	Provider      string          `json:"provider"`
-	Name          string          `json:"name"`
-	Status        string          `json:"status"`
-	Configuration json.RawMessage `json:"configuration"`
-	CredentialsEnc []byte         `json:"-"` // never serialised
-	SyncIntervalMinutes int       `json:"sync_interval_minutes"`
-	LastSyncedAt  *time.Time      `json:"last_synced_at"`
-	CreatedAt     time.Time       `json:"created_at"`
-	UpdatedAt     time.Time       `json:"updated_at"`
+	ID                  string          `json:"id"`
+	OrganisationID      string          `json:"organisation_id"`
+	Provider            string          `json:"provider"`
+	Name                string          `json:"name"`
+	Status              string          `json:"status"`
+	Configuration       json.RawMessage `json:"configuration"`
+	CredentialsEnc      []byte          `json:"-"` // never serialised
+	SyncIntervalMinutes int             `json:"sync_interval_minutes"`
+	LastSyncedAt        *time.Time      `json:"last_synced_at"`
+	CreatedAt           time.Time       `json:"created_at"`
+	UpdatedAt           time.Time       `json:"updated_at"`
 }
 
 type SyncRun struct {
@@ -44,23 +44,23 @@ type SyncRun struct {
 
 // Sync states, matching migration 000004's CHECK list.
 const (
-	RunScheduled            = "SCHEDULED"
-	RunRunning              = "RUNNING"
-	RunFetching             = "FETCHING"
-	RunValidating           = "VALIDATING"
-	RunNormalising          = "NORMALISING"
-	RunPersisting           = "PERSISTING"
-	RunCompleted            = "COMPLETED"
-	RunFailed               = "FAILED"
-	RunRetrying             = "RETRYING"
-	RunCancelled            = "CANCELLED"
-	RunPartiallyCompleted   = "PARTIALLY_COMPLETED"
+	RunScheduled          = "SCHEDULED"
+	RunRunning            = "RUNNING"
+	RunFetching           = "FETCHING"
+	RunValidating         = "VALIDATING"
+	RunNormalising        = "NORMALISING"
+	RunPersisting         = "PERSISTING"
+	RunCompleted          = "COMPLETED"
+	RunFailed             = "FAILED"
+	RunRetrying           = "RETRYING"
+	RunCancelled          = "CANCELLED"
+	RunPartiallyCompleted = "PARTIALLY_COMPLETED"
 )
 
 type ExternalRecord struct {
-	EntityType string
-	ExternalID string
-	Payload    []byte
+	EntityType  string
+	ExternalID  string
+	Payload     []byte
 	ContentHash string
 }
 
@@ -262,11 +262,11 @@ func (s *Store) CreateRun(ctx context.Context, sourceID string, cursorBefore *st
 
 // allowedTransitions is the spec §10.4 state machine.
 var allowedTransitions = map[string]map[string]bool{
-	RunRunning:    {RunFetching: true, RunFailed: true, RunCancelled: true},
-	RunFetching:   {RunValidating: true, RunFailed: true, RunRetrying: true, RunCancelled: true},
-	RunValidating: {RunNormalising: true, RunFailed: true, RunCancelled: true},
+	RunRunning:     {RunFetching: true, RunFailed: true, RunCancelled: true},
+	RunFetching:    {RunValidating: true, RunFailed: true, RunRetrying: true, RunCancelled: true},
+	RunValidating:  {RunNormalising: true, RunFailed: true, RunCancelled: true},
 	RunNormalising: {RunPersisting: true, RunFailed: true, RunCancelled: true},
-	RunPersisting: {RunCompleted: true, RunPartiallyCompleted: true, RunFailed: true, RunCancelled: true},
+	RunPersisting:  {RunCompleted: true, RunPartiallyCompleted: true, RunFailed: true, RunCancelled: true},
 }
 
 // TransitionRun moves a run to a new state, enforcing the state machine.

@@ -172,5 +172,7 @@ func TestQueryCapsToolCalls(t *testing.T) {
 // ProviderFunc adapts a function to the Provider interface (test probe).
 type ProviderFunc func(ctx context.Context, req Request) (Response, error)
 
-func (f ProviderFunc) Complete(ctx context.Context, req Request) (Response, error) { return f(ctx, req) }
-func (f ProviderFunc) Name() string                                                { return "func" }
+func (f ProviderFunc) Complete(ctx context.Context, req Request) (Response, error) {
+	return f(ctx, req)
+}
+func (f ProviderFunc) Name() string { return "func" }

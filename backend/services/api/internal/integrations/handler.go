@@ -23,6 +23,8 @@ import (
 	"workscope/internal/connectors"
 	"workscope/internal/connectors/csvsync"
 	"workscope/internal/connectors/github"
+	"workscope/internal/connectors/gitlab"
+	"workscope/internal/connectors/jira"
 	"workscope/internal/credentials"
 	"workscope/internal/datasources"
 	"workscope/services/api/internal/platform/httpx"
@@ -45,7 +47,10 @@ func NewHandler(store *datasources.Store, aead cipher.AEAD, uploadDir string, au
 	return &Handler{store: store, aead: aead, uploadDir: uploadDir, audit: audit, log: log}
 }
 
-var providers = map[string]bool{"github": true, "csv": true}
+var providers = map[string]bool{
+	"github": true, "gitlab": true, "jira": true, "csv": true,
+	// google_calendar is an accepted schema value but has no connector yet (D-024).
+}
 
 type createRequest struct {
 	Provider            string          `json:"provider"`
@@ -65,7 +70,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	if !providers[req.Provider] {
 		httpx.Error(w, http.StatusBadRequest, "validation_failed",
-			fmt.Sprintf("provider must be one of: github, csv"))
+			fmt.Sprintf("provider must be one of: github, gitlab, jira, csv"))
 		return
 	}
 	if req.Name == "" {
@@ -134,11 +139,11 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateRequest struct {
-	Name                *string          `json:"name"`
-	Configuration       json.RawMessage  `json:"configuration"`
-	Credentials         json.RawMessage  `json:"credentials"`
-	Status              *string          `json:"status"`
-	SyncIntervalMinutes *int             `json:"sync_interval_minutes"`
+	Name                *string         `json:"name"`
+	Configuration       json.RawMessage `json:"configuration"`
+	Credentials         json.RawMessage `json:"credentials"`
+	Status              *string         `json:"status"`
+	SyncIntervalMinutes *int            `json:"sync_interval_minutes"`
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -348,6 +353,10 @@ func buildProvider(cfg connectors.Config) (connectors.Connector, error) {
 		return csvsync.New(cfg)
 	case "github":
 		return github.New(cfg, "", nil)
+	case "gitlab":
+		return gitlab.New(cfg, "", nil)
+	case "jira":
+		return jira.New(cfg, "", nil)
 	default:
 		return nil, fmt.Errorf("unsupported provider %q", cfg.Provider)
 	}

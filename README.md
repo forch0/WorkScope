@@ -99,6 +99,7 @@ are AES-256-GCM encrypted at rest and never returned by the API.
 | Integrations | CRUD `+/integrations{,/{id}}`, uploads, `/{id}/sync`, `/{id}/sync-runs`, `/{id}/health` |
 | Engineering | `/engineering/{overview,issues,issue-trends,pull-requests,review-metrics}` |
 | Operations | `/operations/{overview,requests,resolution-times,trends}` |
+| Delivery | `/delivery/{overview,work-items,cycle-time,lead-time,work-in-progress}` — Jira-backed §6.2 metrics |
 | Analytics | `GET /analytics/metrics` — versioned metric definitions catalogue |
 | Admin | `/admin/users`, `/admin/data-quality{,/{id}/resolve}`, `/admin/identity-candidates{,/{id}}`, `/admin/audit-logs`, `/admin/organisation` |
 | Intelligence | `POST /intelligence/query`, `GET /intelligence/conversations{,/{id}}` — AI analyst (§7): evidence-backed answers via a deny-by-default tool registry |
@@ -117,16 +118,21 @@ integration writes and `/admin/*` are admin-only. Session tokens are opaque
 
 ```bash
 make test               # unit tests (in-container)
-make test-integration   # api e2e + pipeline suite vs real postgres
+make test-integration   # api e2e + security pack vs real postgres
+make test-perf          # §14.5 perf pack (p95 vs §13 targets)
 make eval-ai            # AI golden-dataset eval vs real postgres
+make e2e                # §14.3 sequence against the running stack
+make vuln               # govulncheck dependency scan
 ./scripts/dev.ps1 itest # same on Windows
 ```
 
 Integration tests need the compose postgres running and use the
 `INTEGRATION_DATABASE_URL` env var + `//go:build integration` tag. The AI
 eval uses `DATABASE_URL` + `//go:build evaluation` and self-provisions its
-schema + fixtures. CI (`.github/workflows/ci.yml`) runs vet + unit tests +
-a postgres-backed integration job + the eval on every push.
+schema + fixtures. Perf uses `INTEGRATION_DATABASE_URL` + `//go:build perf`.
+CI (`.github/workflows/ci.yml`) runs vet + unit + coverage floor +
+govulncheck, the integration + eval + perf jobs against a postgres service,
+and a compose smoke with Trivy image scan on every push.
 
 ## Design tenets
 
@@ -147,13 +153,24 @@ a postgres-backed integration job + the eval on every push.
 | 2 | Connector framework, CSV + GitHub ingestion, sync lifecycle | ✅ done |
 | 3 | Canonical model, identity resolution, analytics APIs | ✅ done |
 | 4 | React frontend | ✅ done |
-| 5 | AI analyst (tool calling, evidence) | ✅ done — scripted provider (D-020) |
-| 6 | Production readiness (perf, security, CI/CD) | planned |
-| 7 | Post-MVP connectors (Jira, GitLab, Calendar) | planned |
+| 5 | AI analyst (tool calling, evidence, eval suite) | ✅ done |
+| 6 | Production readiness (observability, security, perf, CI/CD, docs) | ✅ done |
+| 7 | Jira → delivery analytics + GitLab connector | ✅ done (Calendar deferred, D-024) |
+
+**Observability:** `GET /metrics` on api (:8080) + worker (:8090); Grafana
+dashboards at :3300, Prometheus at :9090. OTel traces opt in via
+`OTEL_EXPORTER_OTLP_ENDPOINT`. Catalogue: [`docs/METRICS.md`](docs/METRICS.md).
 
 ## Docs
 
-- `docs/writing-block (1).md` — product spec & engineering blueprint
-- `docs/Implementation-Plan/` — phased plan, QA strategy, "10/10 bar", per-phase retrospectives
-- `docs/api/openapi.yaml` — REST contract
-- `docs/DECISIONS.md` — engineering decision log
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — system map + design rationale
+- [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) — canonical schema guide
+- [`docs/RUNBOOK.md`](docs/RUNBOOK.md) — operate it: backup, rotate, outages
+- [`docs/METRICS.md`](docs/METRICS.md) — Prometheus series catalogue
+- [`docs/API.md`](docs/API.md) + [`docs/api/openapi.yaml`](docs/api/openapi.yaml) — REST contract
+- [`docs/DEMO.md`](docs/DEMO.md) — §19 demo walkthrough + dataset stories
+- [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md) — hardest decisions, honestly
+- [`SECURITY.md`](SECURITY.md) — auth model, RBAC matrix, credential lifecycle, AI governance
+- `docs/Implementation-Plan/` — phased plan, QA strategy, "10/10 bar", retrospectives
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) — engineering decision log (D-001…D-025)
+- [`CHANGELOG.md`](CHANGELOG.md) — per-phase release notes

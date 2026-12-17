@@ -20,8 +20,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"workscope/internal/datasources"
 	"workscope/internal/connectors"
+	"workscope/internal/datasources"
 )
 
 // Result describes how a run ended so the scheduler can decide retry vs done.
@@ -160,6 +160,10 @@ func (r *Runner) normalise(ctx context.Context, n *normaliser, rec connectors.Re
 		return n.upsertMember(ctx, rec.ExternalID, payload)
 	case connectors.EntityOperationalRequest:
 		return n.upsertOperationalRequest(ctx, rec.ExternalID, payload)
+	case connectors.EntityProject:
+		return n.upsertProject(ctx, rec.ExternalID, payload)
+	case connectors.EntityWorkItem:
+		return n.upsertWorkItem(ctx, rec.ExternalID, payload)
 	default:
 		return nil // unknown entity types are staged but not projected
 	}

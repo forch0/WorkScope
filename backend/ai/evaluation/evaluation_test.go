@@ -42,7 +42,7 @@ var golden = []goldenCase{
 	{"pr metrics", "show me pull request merge metrics", admin, []string{"get_pull_request_metrics"}, false, "prs_merged"},
 	{"ops bottlenecks", "what are the biggest operational bottlenecks", admin, []string{"get_operational_request_metrics"}, false, "requests_created"},
 	{"departments", "compare departments on request volume", admin, []string{"get_department_summary"}, false, "departments"},
-	{"delivery unavailable", "how are we doing on sprint delivery", admin, []string{"get_delivery_metrics"}, false, ""},
+	{"delivery metrics", "how are we doing on sprint delivery", admin, []string{"get_delivery_metrics"}, false, "open_work_items"},
 	{"metric definition", "what does the resolution time metric mean", admin, []string{"get_metric_definition"}, false, "definitions"},
 	{"generic overview", "summarise how the organisation is operating", admin, []string{"get_issue_trends", "get_operational_request_metrics"}, false, ""},
 
@@ -179,21 +179,48 @@ func TestNumericalAccuracy(t *testing.T) {
 	}
 }
 
-// TestDeliveryUnavailable probes the graceful unavailable path.
-func TestDeliveryUnavailable(t *testing.T) {
+// TestDeliveryLive verifies the Phase-7 delivery tool end-to-end: the
+// fixture's work items must show up in the figures (open + completed counts
+// recomputed below mirror what the fixture seeds).
+func TestDeliveryLive(t *testing.T) {
 	pool := mustPool(t)
 	reg := tools.NewRegistry(pool)
 	orch := ai.NewOrchestrator(ai.Scripted{}, reg, nil)
+	org := orgID(t, pool)
 	ans, err := orch.Query(context.Background(),
-		tools.Context{OrganisationID: orgID(t, pool), Roles: admin},
+		tools.Context{OrganisationID: org, Roles: admin},
 		"how is sprint delivery going", "")
 	if err != nil {
 		t.Fatal(err)
 	}
+	var invoked, ok bool
 	for _, inv := range ans.Invocations {
-		if inv.Tool == "get_delivery_metrics" && inv.Status != "unavailable" {
-			t.Fatalf("delivery tool should report unavailable, got %s", inv.Status)
+		if inv.Tool == "get_delivery_metrics" {
+			invoked = true
+			ok = inv.Status == "ok"
 		}
+	}
+	if !invoked {
+		t.Fatal("delivery question did not invoke get_delivery_metrics")
+	}
+	if !ok {
+		t.Fatalf("delivery tool failed: %v", ans.Invocations)
+	}
+	// Numerical check: figures reflect the fixture (3 open, 2 completed).
+	var got, completed any
+	for _, f := range ans.Figures {
+		switch f.Label {
+		case "open_work_items":
+			got = f.Value
+		case "completed_in_period":
+			completed = f.Value
+		}
+	}
+	if got != 3 {
+		t.Fatalf("open_work_items=%v, want 3", got)
+	}
+	if completed != 2 {
+		t.Fatalf("completed_in_period=%v, want 2", completed)
 	}
 }
 
@@ -266,7 +293,92 @@ func ensureFixture(t *testing.T, pool *pgxpool.Pool) {
 			t.Fatalf("request fixture: %v", err)
 		}
 	}
+	ensureDeliveryFixture(t, ctx, pool, org)
 }
+
+// ensureDeliveryFixture seeds a delivery domain: a data source + project +
+// 5 work items — 3 open (2 in progress, 1 blocked) and 2 completed in the
+// last 90 days with transition history (cycle/lead time inputs).
+func ensureDeliveryFixture(t *testing.T, ctx context.Context, pool *pgxpool.Pool, org string) {
+	t.Helper()
+	var srcID string
+	err := pool.QueryRow(ctx, `
+		INSERT INTO data_sources (organisation_id, provider, name, status)
+		VALUES ($1, 'jira', 'eval-jira', 'active')
+		ON CONFLICT (organisation_id, provider, name) DO UPDATE SET name = EXCLUDED.name
+		RETURNING id`, org).Scan(&srcID)
+	if err != nil {
+		t.Fatalf("jira source fixture: %v", err)
+	}
+	var projID string
+	err = pool.QueryRow(ctx, `
+		INSERT INTO projects (organisation_id, data_source_id, external_id, name, status)
+		VALUES ($1, $2, 'EVAL', 'Eval Project', 'active')
+		ON CONFLICT (data_source_id, external_id) DO UPDATE SET name = EXCLUDED.name
+		RETURNING id`, org, srcID).Scan(&projID)
+	if err != nil {
+		t.Fatalf("project fixture: %v", err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx,
+		`SELECT count(*) FROM work_items WHERE project_id=$1`, projID).Scan(&n); err == nil && n >= 5 {
+		return
+	}
+	// Status defaults the normaliser would seed.
+	for _, s := range [][2]string{
+		{"to do", "open"}, {"in progress", "in_progress"},
+		{"blocked", "blocked"}, {"done", "done"},
+	} {
+		_, _ = pool.Exec(ctx, `
+			INSERT INTO delivery_status_map (organisation_id, status, classification)
+			VALUES ($1, $2, $3) ON CONFLICT (organisation_id, status) DO NOTHING`,
+			org, s[0], s[1])
+	}
+	items := []struct {
+		key, title, status string
+		blocked            bool
+		started, completed *int // days ago
+	}{
+		{"EVAL-1", "Open to-do item", "to do", false, nil, nil},
+		{"EVAL-2", "In progress item", "in progress", false, intPtr(10), nil},
+		{"EVAL-3", "Blocked item", "in progress", true, intPtr(15), nil},
+		{"EVAL-4", "Done item A", "done", false, intPtr(30), intPtr(25)},
+		{"EVAL-5", "Done item B", "done", false, intPtr(20), intPtr(12)},
+	}
+	for _, it := range items {
+		var itemID string
+		err := pool.QueryRow(ctx, `
+			INSERT INTO work_items
+				(project_id, external_id, title, status, item_type, blocked,
+				 created_at, started_at, completed_at)
+			VALUES ($1, $2, $3, $4, 'story', $5,
+			        now() - make_interval(days => 40),
+			        CASE WHEN $6::int IS NULL THEN NULL ELSE now() - make_interval(days => $6) END,
+			        CASE WHEN $7::int IS NULL THEN NULL ELSE now() - make_interval(days => $7) END)
+			ON CONFLICT (project_id, external_id) DO UPDATE SET
+				status = EXCLUDED.status, blocked = EXCLUDED.blocked,
+				started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at
+			RETURNING id`, projID, it.key, it.title, it.status, it.blocked,
+			it.started, it.completed).Scan(&itemID)
+		if err != nil {
+			t.Fatalf("work item fixture %s: %v", it.key, err)
+		}
+		if it.started != nil {
+			_, _ = pool.Exec(ctx, `
+				INSERT INTO work_item_transitions (work_item_id, from_status, to_status, transitioned_at)
+				VALUES ($1, 'to do', 'in progress', now() - make_interval(days => $2))
+				ON CONFLICT DO NOTHING`, itemID, *it.started)
+		}
+		if it.completed != nil {
+			_, _ = pool.Exec(ctx, `
+				INSERT INTO work_item_transitions (work_item_id, from_status, to_status, transitioned_at)
+				VALUES ($1, 'in progress', 'done', now() - make_interval(days => $2))
+				ON CONFLICT DO NOTHING`, itemID, *it.completed)
+		}
+	}
+}
+
+func intPtr(v int) *int { return &v }
 
 // orgID resolves the fixture org.
 func orgID(t *testing.T, pool *pgxpool.Pool) string {

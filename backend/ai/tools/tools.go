@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"workscope/internal/analytics"
+	"workscope/internal/delivery"
 	"workscope/internal/engineering"
 	"workscope/internal/operations"
 )
@@ -57,16 +58,17 @@ type Tool struct {
 }
 
 var (
-	ErrUnknownTool   = errors.New("tool is not registered")
-	ErrDomainDenied  = errors.New("domain not permitted for caller roles")
-	ErrBadArgs       = errors.New("invalid tool arguments")
-	ErrUnavailable   = errors.New("domain unavailable")
+	ErrUnknownTool  = errors.New("tool is not registered")
+	ErrDomainDenied = errors.New("domain not permitted for caller roles")
+	ErrBadArgs      = errors.New("invalid tool arguments")
+	ErrUnavailable  = errors.New("domain unavailable")
 )
 
 // Registry is deny-by-default: only registered tools are callable.
 type Registry struct {
 	eng   *engineering.Service
 	ops   *operations.Service
+	del   *delivery.Service
 	pool  *pgxpool.Pool
 	tools map[string]Tool
 }
@@ -98,6 +100,7 @@ func NewRegistry(pool *pgxpool.Pool) *Registry {
 	r := &Registry{
 		eng:   engineering.New(pool),
 		ops:   operations.New(pool),
+		del:   delivery.New(pool),
 		pool:  pool,
 		tools: map[string]Tool{},
 	}

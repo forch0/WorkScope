@@ -8,9 +8,9 @@ import (
 
 func TestPermittedDomainsMatrix(t *testing.T) {
 	cases := []struct {
-		role  string
-		want  []string
-		deny  []string
+		role string
+		want []string
+		deny []string
 	}{
 		{"administrator", []string{"engineering", "operations", "delivery", "meta"}, nil},
 		{"engineering_analyst", []string{"engineering", "meta"}, []string{"operations"}},
@@ -63,10 +63,10 @@ func TestInvokeArgValidation(t *testing.T) {
 	r := NewRegistry(nil)
 	tc := Context{OrganisationID: "o", Roles: []string{"administrator"}}
 	for _, args := range []map[string]any{
-		{"bogus_arg": 1.0},                                  // not in allowlist
-		{"days": 5000.0},                                    // above maximum
-		{"days": "ninety"},                                  // wrong type
-		{"granularity": "fortnightly"},                      // outside enum
+		{"bogus_arg": 1.0},             // not in allowlist
+		{"days": 5000.0},               // above maximum
+		{"days": "ninety"},             // wrong type
+		{"granularity": "fortnightly"}, // outside enum
 	} {
 		if _, err := r.Invoke(context.Background(), tc, "get_issue_trends", args); !errors.Is(err, ErrBadArgs) {
 			t.Fatalf("args %v should fail validation, got %v", args, err)

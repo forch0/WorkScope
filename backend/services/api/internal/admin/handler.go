@@ -107,14 +107,14 @@ func (h *Handler) ResolveDQ(w http.ResponseWriter, r *http.Request) {
 // --- identity review queue ---------------------------------------------------
 
 type identityRow struct {
-	ID             string    `json:"id"`
-	MemberID       *string   `json:"member_id"`
-	MemberName     *string   `json:"member_name"`
-	Provider       string    `json:"provider"`
-	ExternalID     string    `json:"external_id"`
-	Confidence     float64   `json:"confidence"`
-	Status         string    `json:"status"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID         string    `json:"id"`
+	MemberID   *string   `json:"member_id"`
+	MemberName *string   `json:"member_name"`
+	Provider   string    `json:"provider"`
+	ExternalID string    `json:"external_id"`
+	Confidence float64   `json:"confidence"`
+	Status     string    `json:"status"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 // IdentityCandidates serves GET /api/v1/admin/identity-candidates
@@ -315,10 +315,10 @@ func (h *Handler) AuditLogs(w http.ResponseWriter, r *http.Request) {
 // --- org structure -----------------------------------------------------------
 
 type orgDepartment struct {
-	ID     string     `json:"id"`
-	Name   string     `json:"name"`
-	Teams  []orgTeam  `json:"teams"`
-	Member int64      `json:"member_count"`
+	ID     string    `json:"id"`
+	Name   string    `json:"name"`
+	Teams  []orgTeam `json:"teams"`
+	Member int64     `json:"member_count"`
 }
 
 type orgTeam struct {

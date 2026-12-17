@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -36,9 +37,9 @@ func (n *normaliser) repoID(ctx context.Context, externalID string) (string, err
 
 func (n *normaliser) upsertRepository(ctx context.Context, externalID string, payload []byte) error {
 	var p struct {
-		Name          string  `json:"name"`
-		FullName      string  `json:"full_name"`
-		DefaultBranch string  `json:"default_branch"`
+		Name          string `json:"name"`
+		FullName      string `json:"full_name"`
+		DefaultBranch string `json:"default_branch"`
 	}
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return err
@@ -259,6 +260,214 @@ func (n *normaliser) upsertOperationalRequest(ctx context.Context, externalID st
 	return err
 }
 
+// --- delivery providers (Jira, Phase 7) --------------------------------------
+
+func (n *normaliser) upsertProject(ctx context.Context, externalID string, payload []byte) error {
+	var p struct {
+		Key  string `json:"key"`
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return err
+	}
+	_, err := n.pool.Exec(ctx, `
+		INSERT INTO projects (organisation_id, data_source_id, external_id, name, status, sync_run_id)
+		VALUES ($1, $2, $3, $4, 'active', $5)
+		ON CONFLICT (data_source_id, external_id) DO UPDATE SET
+			name = EXCLUDED.name, sync_run_id = EXCLUDED.sync_run_id`,
+		n.org, n.src, externalID, firstNonEmpty(p.Name, p.Key), n.runID)
+	return err
+}
+
+func (n *normaliser) projectID(ctx context.Context, externalID string) (string, error) {
+	var id string
+	err := n.pool.QueryRow(ctx,
+		`SELECT id FROM projects WHERE data_source_id = $1 AND external_id = $2`,
+		n.src, externalID).Scan(&id)
+	return id, err
+}
+
+// deliveryStatusDefaults classifies common provider status names. Rows are
+// seeded per-org with ON CONFLICT DO NOTHING, so admin overrides in
+// delivery_status_map always win (§6.2 configurable workflow definitions).
+var deliveryStatusDefaults = map[string]string{
+	"to do": "open", "open": "open", "new": "open", "backlog": "open",
+	"selected for development": "open",
+	"in progress":              "in_progress", "in review": "in_progress", "review": "in_progress",
+	"doing": "in_progress", "in development": "in_progress", "code review": "in_progress",
+	"done": "done", "closed": "done", "resolved": "done", "complete": "done",
+	"deployed": "done", "released": "done",
+	"blocked": "blocked", "on hold": "blocked", "impeded": "blocked",
+}
+
+func (n *normaliser) seedStatusMap(ctx context.Context, status, statusCategory string) error {
+	s := strings.ToLower(strings.TrimSpace(status))
+	if s == "" {
+		return nil
+	}
+	classification, ok := deliveryStatusDefaults[s]
+	if !ok {
+		// fall back to the provider's statusCategory when the name is unknown
+		switch statusCategory {
+		case "indeterminate":
+			classification = "in_progress"
+		case "done":
+			classification = "done"
+		default:
+			classification = "open"
+		}
+	}
+	_, err := n.pool.Exec(ctx, `
+		INSERT INTO delivery_status_map (organisation_id, status, classification)
+		VALUES ($1, $2, $3) ON CONFLICT (organisation_id, status) DO NOTHING`,
+		n.org, s, classification)
+	return err
+}
+
+// classifyStatus returns the org-configured bucket for a status name,
+// falling back to the defaults + statusCategory.
+func (n *normaliser) classifyStatus(ctx context.Context, status string) string {
+	var c string
+	err := n.pool.QueryRow(ctx,
+		`SELECT classification FROM delivery_status_map
+		 WHERE organisation_id = $1 AND status = $2`,
+		n.org, strings.ToLower(strings.TrimSpace(status))).Scan(&c)
+	if err == nil {
+		return c
+	}
+	if d, ok := deliveryStatusDefaults[strings.ToLower(strings.TrimSpace(status))]; ok {
+		return d
+	}
+	return "open"
+}
+
+func (n *normaliser) upsertWorkItem(ctx context.Context, externalID string, payload []byte) error {
+	var p struct {
+		Key            string  `json:"key"`
+		ProjectID      string  `json:"project_id"`
+		Title          string  `json:"title"`
+		Status         string  `json:"status"`
+		StatusCategory string  `json:"status_category"`
+		Priority       string  `json:"priority"`
+		ItemType       string  `json:"item_type"`
+		Blocked        bool    `json:"blocked"`
+		Created        string  `json:"created"`
+		Updated        string  `json:"updated"`
+		ResolutionDate *string `json:"resolution_date"`
+		AssigneeID     string  `json:"assignee_id"`
+		AssigneeEmail  string  `json:"assignee_email"`
+		Transitions    []struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+			At   string `json:"at"`
+		} `json:"transitions"`
+	}
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return err
+	}
+	projID, err := n.projectID(ctx, p.ProjectID)
+	if err != nil {
+		return err
+	}
+	if err := n.seedStatusMap(ctx, p.Status, p.StatusCategory); err != nil {
+		return err
+	}
+
+	// Derive started/completed from transition history + classifications.
+	var startedAt *time.Time
+	completedAt := parseTime(p.ResolutionDate)
+	for _, tr := range p.Transitions {
+		at := parseTime(&tr.At)
+		if at == nil {
+			continue
+		}
+		if err := n.seedStatusMap(ctx, tr.To, ""); err != nil {
+			return err
+		}
+		switch n.classifyStatus(ctx, tr.To) {
+		case "in_progress":
+			if startedAt == nil || at.Before(*startedAt) {
+				startedAt = at
+			}
+		case "done":
+			if completedAt == nil || at.Before(*completedAt) {
+				completedAt = at
+			}
+		}
+	}
+
+	var itemID string
+	err = n.pool.QueryRow(ctx, `
+		INSERT INTO work_items (project_id, external_id, title, status, priority, item_type,
+		                        blocked, created_at, started_at, completed_at, sync_run_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		ON CONFLICT (project_id, external_id) DO UPDATE SET
+			title = EXCLUDED.title, status = EXCLUDED.status,
+			priority = EXCLUDED.priority, item_type = EXCLUDED.item_type,
+			blocked = EXCLUDED.blocked, started_at = EXCLUDED.started_at,
+			completed_at = EXCLUDED.completed_at, sync_run_id = EXCLUDED.sync_run_id,
+			updated_at = now()
+		RETURNING id`,
+		projID, externalID, p.Title, p.Status, nilIfEmpty(p.Priority),
+		nilIfEmpty(p.ItemType), p.Blocked,
+		parseTime(&p.Created), startedAt, completedAt, n.runID).Scan(&itemID)
+	if err != nil {
+		return err
+	}
+
+	for _, tr := range p.Transitions {
+		at := parseTime(&tr.At)
+		if at == nil {
+			continue
+		}
+		if _, err := n.pool.Exec(ctx, `
+			INSERT INTO work_item_transitions (work_item_id, from_status, to_status, transitioned_at)
+			VALUES ($1, $2, $3, $4)
+			ON CONFLICT (work_item_id, to_status, transitioned_at) DO NOTHING`,
+			itemID, nilIfEmpty(tr.From), tr.To, at); err != nil {
+			return err
+		}
+	}
+
+	// Assignee identity linking (§5.2): provider=jira, keyed on accountId;
+	// email match lands in the review queue as suggested.
+	if p.AssigneeID != "" {
+		return n.resolveJiraIdentity(ctx, p.AssigneeID, p.AssigneeEmail)
+	}
+	return nil
+}
+
+func (n *normaliser) resolveJiraIdentity(ctx context.Context, accountID, email string) error {
+	var memberID *string
+	status, conf := "unmapped", 0.0
+	if email != "" {
+		var id string
+		err := n.pool.QueryRow(ctx, `
+			SELECT id FROM members WHERE organisation_id = $1
+			  AND lower(external_identity ->> 'email') = lower($2)
+			LIMIT 1`, n.org, email).Scan(&id)
+		if err == nil {
+			memberID, status, conf = &id, "suggested", 0.8
+		}
+	}
+	if err := n.linkIdentity(ctx, memberID, "jira", accountID, status, conf); err != nil {
+		return err
+	}
+	if status == "unmapped" {
+		_, err := n.pool.Exec(ctx, `
+			INSERT INTO data_quality_issues (organisation_id, data_source_id, entity_type, external_id, issue_type, detail)
+			SELECT $1, $2, 'identity', $3, 'unmapped_identity', $4
+			WHERE NOT EXISTS (
+				SELECT 1 FROM data_quality_issues
+				WHERE organisation_id = $1 AND data_source_id = $2
+				  AND entity_type = 'identity' AND external_id = $3
+				  AND issue_type = 'unmapped_identity' AND resolved_at IS NULL)`,
+			n.org, n.src, accountID, "jira assignee "+accountID+" has no matching member")
+		return err
+	}
+	return nil
+}
+
 // --- entity resolution (§5.2) -------------------------------------------------
 //
 // Deterministic rule (verified): member's external_identity.github equals the
@@ -370,5 +579,5 @@ func int64Str(v int64) string { return strconv.FormatInt(v, 10) }
 
 type fieldError struct{ field string }
 
-func (e *fieldError) Error() string { return "missing required field: " + e.field }
+func (e *fieldError) Error() string  { return "missing required field: " + e.field }
 func errMissingField(f string) error { return &fieldError{field: f} }

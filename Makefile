@@ -40,6 +40,30 @@ eval-ai:      ## AI eval suite: golden dataset against compose postgres
 		-e "DATABASE_URL=postgres://workscope:workscope_dev_password@postgres:5432/workscope?sslmode=disable" \
 		golang:1.26-alpine go test -tags=evaluation -v ./ai/evaluation/
 
+test-perf:    ## Performance pack (§14.5) against compose postgres
+	docker run --rm --network $(NETWORK) \
+		-v "$(CURDIR)/backend:/src" -v workscope-gomodcache:/go/pkg/mod \
+		-v workscope-gobuildcache:/root/.cache/go-build -w /src \
+		-e "INTEGRATION_DATABASE_URL=postgres://workscope:workscope_dev_password@postgres:5432/postgres?sslmode=disable" \
+		golang:1.26-alpine go test -tags=perf -v ./services/api/cmd/api/
+
+e2e:          ## Full §14.3 sequence against the running stack
+	python scripts/e2e.py
+
+dataset:      ## Regenerate docs/datasets demo CSVs + fixture SQL
+	python scripts/gen_demo_dataset.py
+
+vuln:         ## Dependency vulnerability scan (govulncheck)
+	docker run --rm -v "$(CURDIR)/backend:/src" -v workscope-gomodcache:/go/pkg/mod \
+		-w /src golang:1.26-alpine \
+		sh -c "go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./..."
+
+metrics:      ## Print Prometheus endpoints
+	@echo "api:       http://localhost:8080/metrics"
+	@echo "worker:    ingestion:8090/metrics (inside compose network)"
+	@echo "prometheus: http://localhost:9090"
+	@echo "grafana:    http://localhost:3300 (admin / \$$GRAFANA_ADMIN_PASSWORD or workscope-dev)"
+
 vet-docker:   ## go vet in-container
 	docker run --rm -v "$(CURDIR)/backend:/src" -v workscope-gomodcache:/go/pkg/mod \
 		-v workscope-gobuildcache:/root/.cache/go-build -w /src \

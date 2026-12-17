@@ -176,6 +176,48 @@ export interface OpsTrendBucket {
   backlog: number;
 }
 
+// --- delivery (§6.2) ----------------------------------------------------------
+
+export interface DeliveryOverview {
+  open_work_items: number;
+  work_in_progress: number;
+  blocked_items: number;
+  total_items: number;
+  completed_in_period: number;
+  avg_cycle_time_days: number | null;
+  avg_lead_time_days: number | null;
+}
+
+export interface WorkItemRow {
+  id: string;
+  project: string;
+  external_id: string;
+  title: string;
+  status: string;
+  bucket: "open" | "in_progress" | "blocked" | "done";
+  priority: string | null;
+  item_type: string | null;
+  blocked: boolean;
+  created_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface ProjectDuration {
+  project: string;
+  count: number;
+  avg_days: number | null;
+  p50_days: number | null;
+  p95_days: number | null;
+}
+
+export interface ProjectWIP {
+  project: string;
+  wip: number;
+  blocked: number;
+  oldest_days: number | null;
+}
+
 export interface DqFinding {
   id: number;
   data_source_id: string | null;

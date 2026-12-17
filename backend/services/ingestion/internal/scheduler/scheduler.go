@@ -12,10 +12,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 
+	"workscope/internal/connectors"
 	"workscope/internal/credentials"
 	"workscope/internal/datasources"
-	"workscope/internal/connectors"
+	"workscope/internal/observability"
 	"workscope/services/ingestion/internal/pipeline"
 	"workscope/services/ingestion/internal/retry"
 )
@@ -100,6 +103,10 @@ func (s *Scheduler) claimLoop(ctx context.Context) {
 
 func (s *Scheduler) execute(ctx context.Context, job *datasources.ClaimedJob) {
 	defer func() { <-s.sem }()
+	ctx, span := otel.Tracer("workscope/ingestion").Start(ctx, "sync.job")
+	defer span.End()
+	observability.JobsInFlight.Inc()
+	defer observability.JobsInFlight.Dec()
 	log := s.log.With("job", job.ID, "source", job.DataSourceID, "attempt", job.Attempt)
 
 	src, err := s.store.GetSourceByID(ctx, job.DataSourceID)
@@ -129,7 +136,20 @@ func (s *Scheduler) execute(ctx context.Context, job *datasources.ClaimedJob) {
 		return
 	}
 
+	start := time.Now()
 	res := s.runner.Run(ctx, src, conn)
+	// §15.2: records processed/failed, sync duration, rate-limit events, retries.
+	observability.SyncRecords.WithLabelValues(src.Provider, "processed").Add(float64(res.Processed))
+	observability.SyncRecords.WithLabelValues(src.Provider, "failed").Add(float64(res.Failed))
+	observability.SyncRunDuration.WithLabelValues(src.Provider, res.Final).Observe(time.Since(start).Seconds())
+	span.SetAttributes(
+		attribute.String("sync.provider", src.Provider),
+		attribute.String("sync.final", res.Final),
+		attribute.Int("sync.processed", res.Processed),
+		attribute.Int("sync.failed", res.Failed))
+	if res.Err != nil {
+		span.RecordError(res.Err)
+	}
 	log.Info("sync finished", "final", res.Final, "processed", res.Processed, "failed", res.Failed,
 		"err", errString(res.Err))
 
@@ -137,11 +157,14 @@ func (s *Scheduler) execute(ctx context.Context, job *datasources.ClaimedJob) {
 	case datasources.RunCompleted, datasources.RunPartiallyCompleted:
 		_ = s.store.FinishJob(ctx, job.ID, true)
 	case datasources.RunRetrying:
+		observability.RateLimitEvents.WithLabelValues(src.Provider).Inc()
+		observability.JobRetries.WithLabelValues("rate_limit").Inc()
 		hint := retry.Delay(job.Attempt, res.RetryHint)
 		log.Info("rate limited, requeuing", "delay", hint)
 		_ = s.store.RequeueJob(ctx, job.ID, hint)
 	case datasources.RunFailed:
 		if retry.Retryable(job.Attempt) && !isConfigError(res.Err) {
+			observability.JobRetries.WithLabelValues("backoff").Inc()
 			hint := retry.Backoff(job.Attempt)
 			log.Info("failed, requeuing", "delay", hint)
 			_ = s.store.RequeueJob(ctx, job.ID, hint)

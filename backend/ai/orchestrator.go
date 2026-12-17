@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"workscope/ai/tools"
 	"workscope/internal/analytics"
+	"workscope/internal/observability"
 )
 
 // Evidence is one source of truth behind the answer — which tool ran, which
@@ -37,15 +39,15 @@ type Invocation struct {
 // Answer is the structured response (§7.3 step 10 / plan schema):
 // {answer, figures[], evidence[], interpretation, dashboard_links[]}.
 type Answer struct {
-	ConversationID string          `json:"conversation_id"`
-	Answer         string          `json:"answer"`
-	Figures        []tools.Figure  `json:"figures"`
-	Evidence       []Evidence      `json:"evidence"`
-	Interpretation string          `json:"interpretation,omitempty"`
-	DashboardLinks []string        `json:"dashboard_links"`
-	Refused        bool            `json:"refused"`
-	RefusalReason  string          `json:"refusal_reason,omitempty"`
-	Invocations    []Invocation    `json:"-"` // audit/telemetry only, not serialized
+	ConversationID string         `json:"conversation_id"`
+	Answer         string         `json:"answer"`
+	Figures        []tools.Figure `json:"figures"`
+	Evidence       []Evidence     `json:"evidence"`
+	Interpretation string         `json:"interpretation,omitempty"`
+	DashboardLinks []string       `json:"dashboard_links"`
+	Refused        bool           `json:"refused"`
+	RefusalReason  string         `json:"refusal_reason,omitempty"`
+	Invocations    []Invocation   `json:"-"` // audit/telemetry only, not serialized
 }
 
 const (
@@ -77,6 +79,14 @@ func NewOrchestrator(p Provider, r Invoker, s *Store) *Orchestrator {
 // enforced inside the registry — the model's tool selection is never
 // trusted (§12.6).
 func (o *Orchestrator) Query(ctx context.Context, tc tools.Context, question, conversationID string) (*Answer, error) {
+	start := time.Now()
+	ans := &Answer{DashboardLinks: []string{}, Figures: []tools.Figure{}, Evidence: []Evidence{}}
+	defer func() {
+		// §15.3: volume + latency + refusal telemetry — never prompt content.
+		observability.IntelligenceQueries.WithLabelValues(strconv.FormatBool(ans.Refused)).Inc()
+		observability.IntelligenceQueryDuration.Observe(time.Since(start).Seconds())
+	}()
+
 	q := strings.TrimSpace(question)
 	if q == "" || len(q) > maxQuestionLen {
 		return nil, ErrEmptyQuestion
@@ -91,7 +101,6 @@ func (o *Orchestrator) Query(ctx context.Context, tc tools.Context, question, co
 		return nil, fmt.Errorf("provider: %w", err)
 	}
 
-	ans := &Answer{DashboardLinks: []string{}, Figures: []tools.Figure{}, Evidence: []Evidence{}}
 	if resp.Refusal != "" {
 		ans.Refused = true
 		ans.RefusalReason = resp.Refusal
@@ -109,8 +118,10 @@ func (o *Orchestrator) Query(ctx context.Context, tc tools.Context, question, co
 		start := time.Now()
 		res, ierr := o.registry.Invoke(ctx, tc, c.Name, c.Args)
 		inv := Invocation{Tool: c.Name, DurationMs: time.Since(start).Milliseconds()}
+		observability.IntelligenceToolDuration.WithLabelValues(c.Name).Observe(time.Since(start).Seconds())
 		if ierr != nil {
 			inv.Status, inv.Error = statusFor(ierr), ierr.Error()
+			observability.IntelligenceToolFailures.WithLabelValues(c.Name, inv.Status).Inc()
 			toolMsg.ToolResults = append(toolMsg.ToolResults, ToolResult{CallID: c.ID, Tool: c.Name, Error: inv.Error})
 		} else {
 			inv.Status = "ok"

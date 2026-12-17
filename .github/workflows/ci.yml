@@ -25,8 +25,18 @@ jobs:
           working-directory: backend
       - name: Test
         run: go test ./...
+      - name: Coverage floor (core logic)
+        run: |
+          # floor applies to packages with real logic: ai, tools, auth,
+          # credentials, connectors, retry
+          out=$(go test -cover ./ai/... ./internal/credentials ./internal/connectors/... ./services/api/internal/auth ./services/ingestion/internal/retry)
+          echo "$out"
+          low=$(echo "$out" | awk '/coverage:/ { match($0, /[0-9.]+(?=%)/, m); if (m[0]+0 < 30) { print $2 " " m[0]"%" } }')
+          if [ -n "$low" ]; then echo "coverage below 30% floor:"; echo "$low"; exit 1; fi
       - name: Build
         run: go build ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
 
   integration:
     name: Integration tests (Postgres)
@@ -58,6 +68,11 @@ jobs:
         env:
           DATABASE_URL: postgres://workscope:workscope_dev_password@localhost:5432/postgres?sslmode=disable
         run: go test -tags=evaluation -v ./ai/evaluation/
+      - name: Performance pack (§14.5)
+        working-directory: backend
+        env:
+          INTEGRATION_DATABASE_URL: postgres://workscope:workscope_dev_password@localhost:5432/postgres?sslmode=disable
+        run: go test -tags=perf -v ./services/api/cmd/api/
 
   compose:
     name: Compose smoke
@@ -65,6 +80,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build and start stack
+        env:
+          VERSION: ${{ github.sha }}
         run: docker compose up -d --build --wait
       - name: Health check
         run: |
@@ -75,6 +92,15 @@ jobs:
             sleep 2
           done
           echo "api never became healthy"; docker compose logs; exit 1
+      - name: Metrics endpoints
+        run: |
+          curl -sf http://localhost:8080/metrics | grep -q workscope_ && echo "api metrics ok"
+      - name: Scan images (Trivy)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: workscope-golang-api:latest
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
       - name: Teardown
         if: always()
         run: docker compose down -v

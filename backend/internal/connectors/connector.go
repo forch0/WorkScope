@@ -21,6 +21,9 @@ const (
 	EntityDepartment         = "department"
 	EntityTeam               = "team"
 	EntityOperationalRequest = "operational_request"
+	EntityProject            = "project"   // delivery providers (Jira)
+	EntityWorkItem           = "work_item" // Jira issue → canonical work item
+	EntityWorkItemTransition = "work_item_transition"
 )
 
 // Record is a provider-shaped payload identified by (entity_type, external_id).

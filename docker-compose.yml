@@ -19,6 +19,8 @@ services:
     build:
       context: .
       dockerfile: deployments/docker/Dockerfile.api
+      args:
+        VERSION: ${VERSION:-dev}
     environment:
       APP_ENV: development
       PORT: 8080
@@ -38,6 +40,8 @@ services:
     build:
       context: .
       dockerfile: deployments/docker/Dockerfile.ingestion
+      args:
+        VERSION: ${VERSION:-dev}
     environment:
       APP_ENV: development
       LOG_LEVEL: debug
@@ -62,6 +66,37 @@ services:
     depends_on:
       - api
 
+  # Monitoring (spec §15): Prometheus scrapes api:8080/metrics and
+  # ingestion:8090/metrics; Grafana renders deployments/monitoring/grafana/.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+    volumes:
+      - ./deployments/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - api
+      - ingestion
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-workscope-dev}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./deployments/monitoring/grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - ./deployments/monitoring/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./deployments/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "3300:3000"
+    depends_on:
+      - prometheus
+
 volumes:
   pgdata:
   uploads:
+  grafanadata:

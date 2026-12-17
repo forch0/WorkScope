@@ -31,12 +31,12 @@ func (r *Registry) registerBuiltins() {
 	r.add(Tool{
 		Name:   "get_delivery_metrics",
 		Domain: "delivery",
-		Description: "Delivery-domain metrics (work items, cycle/lead time). " +
-			"Unavailable until a Jira connector lands — returns a domain_unavailable notice.",
+		Description: "Delivery-domain metrics over Jira work items: open/WIP/blocked " +
+			"counts, completed-in-period, average cycle and lead time, and per-project " +
+			"work-in-progress. Use for questions about delivery flow, cycle time, " +
+			"blocked work, or project throughput.",
 		Schema: rangeArgsSchema(nil),
-		call: func(context.Context, Context, map[string]any) (Result, error) {
-			return Result{}, ErrUnavailable
-		},
+		call:   r.getDeliveryMetrics,
 	})
 	r.add(Tool{
 		Name:   "get_operational_request_metrics",
@@ -55,8 +55,8 @@ func (r *Registry) registerBuiltins() {
 			"changed' questions.",
 		Schema: rangeArgsSchema(map[string]any{
 			"metric": map[string]any{
-				"type": "string",
-				"enum": []any{"issue_volume", "issue_resolution", "pr_volume", "pr_merge_duration", "request_volume", "request_resolution"},
+				"type":        "string",
+				"enum":        []any{"issue_volume", "issue_resolution", "pr_volume", "pr_merge_duration", "request_volume", "request_resolution"},
 				"description": "Which metric to compare across periods",
 			},
 		}),
@@ -136,6 +136,43 @@ func (r *Registry) getPullRequestMetrics(ctx context.Context, tc Context, args m
 		MetricKeys:      meta.Metrics,
 		ReportingPeriod: meta.Range,
 		DashboardLink:   "/engineering/pull-requests",
+	}, nil
+}
+
+func (r *Registry) getDeliveryMetrics(ctx context.Context, tc Context, args map[string]any) (Result, error) {
+	if r.pool == nil {
+		return Result{}, ErrUnavailable // service not wired (unit contexts)
+	}
+	p, err := paramsFromArgs(args)
+	if err != nil {
+		return Result{}, err
+	}
+	overview, meta, err := r.del.Overview(ctx, tc.OrganisationID, p)
+	if err != nil {
+		return Result{}, err
+	}
+	wip, _, err := r.del.WorkInProgress(ctx, tc.OrganisationID, p)
+	if err != nil {
+		return Result{}, err
+	}
+	figures := []Figure{
+		{Label: "open_work_items", Value: overview["open_work_items"], Unit: "items"},
+		{Label: "work_in_progress", Value: overview["work_in_progress"], Unit: "items"},
+		{Label: "blocked_items", Value: overview["blocked_items"], Unit: "items"},
+		{Label: "completed_in_period", Value: overview["completed_in_period"], Unit: "items"},
+	}
+	if v, ok := overview["avg_cycle_time_days"].(*float64); ok && v != nil {
+		figures = append(figures, Figure{Label: "avg_cycle_time", Value: round2(*v), Unit: "days"})
+	}
+	if v, ok := overview["avg_lead_time_days"].(*float64); ok && v != nil {
+		figures = append(figures, Figure{Label: "avg_lead_time", Value: round2(*v), Unit: "days"})
+	}
+	return Result{
+		Data:            map[string]any{"overview": overview, "wip_by_project": wip},
+		Figures:         figures,
+		MetricKeys:      meta.Metrics,
+		ReportingPeriod: meta.Range,
+		DashboardLink:   "/delivery",
 	}, nil
 }
 

@@ -50,6 +50,8 @@ export function IntegrationsPage() {
   const [profile, setProfile] = useState("operational_requests");
   const [name, setName] = useState("");
   const [gh, setGh] = useState({ name: "", owner: "", repos: "", token: "", interval: 15 });
+  const [jira, setJira] = useState({ name: "", baseUrl: "", projects: "", email: "", token: "" });
+  const [gl, setGl] = useState({ name: "", baseUrl: "", projects: "", token: "" });
 
   const onUploadAndCreate = async () => {
     if (!file || !name.trim()) {
@@ -91,6 +93,55 @@ export function IntegrationsPage() {
       });
       toast.success("GitHub source created — sync queued");
       setGh({ name: "", owner: "", repos: "", token: "", interval: 15 });
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Create failed");
+    }
+  };
+
+  const onCreateJira = async () => {
+    const projects = jira.projects
+      .split(/[,\s]+/)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+    if (!jira.name.trim() || !jira.baseUrl.trim() || !projects.length || !jira.token.trim()) {
+      toast.error("Name, base URL, project keys and token are required");
+      return;
+    }
+    try {
+      await create.mutateAsync({
+        provider: "jira",
+        name: jira.name.trim(),
+        configuration: { base_url: jira.baseUrl.trim(), projects },
+        credentials: { email: jira.email.trim(), token: jira.token.trim() },
+      });
+      toast.success("Jira source created — sync queued");
+      setJira({ name: "", baseUrl: "", projects: "", email: "", token: "" });
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Create failed");
+    }
+  };
+
+  const onCreateGitlab = async () => {
+    const projects = gl.projects
+      .split(/[,\s]+/)
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    if (!gl.name.trim() || !projects.length || !gl.token.trim()) {
+      toast.error("Name, numeric project ids and token are required");
+      return;
+    }
+    try {
+      await create.mutateAsync({
+        provider: "gitlab",
+        name: gl.name.trim(),
+        configuration: {
+          projects,
+          ...(gl.baseUrl.trim() ? { base_url: gl.baseUrl.trim() } : {}),
+        },
+        credentials: { token: gl.token.trim() },
+      });
+      toast.success("GitLab source created — sync queued");
+      setGl({ name: "", baseUrl: "", projects: "", token: "" });
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : "Create failed");
     }
@@ -237,6 +288,98 @@ export function IntegrationsPage() {
                 onPress={() => void onCreateGithub()}
                 isDisabled={create.isPending}
               >
+                Connect
+              </Button>
+            </div>
+          </Card.Content>
+        </Card>
+      </section>
+
+      <section aria-label="Connect Jira">
+        <Card>
+          <Card.Header className="p-4 pb-0">
+            <Card.Title>Connect Jira</Card.Title>
+            <Card.Description>
+              Work items + transition history power the Delivery page. Email +
+              API token for Jira Cloud; leave email empty for a DC bearer PAT.
+            </Card.Description>
+          </Card.Header>
+          <Card.Content className="space-y-3 p-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex flex-col gap-1 text-xs text-default-500">
+                Source name
+                <Input value={jira.name}
+                  onChange={(e) => setJira({ ...jira, name: e.target.value })}
+                  placeholder="e.g. acme-jira" className="w-40" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-default-500">
+                Base URL
+                <Input value={jira.baseUrl}
+                  onChange={(e) => setJira({ ...jira, baseUrl: e.target.value })}
+                  placeholder="https://acme.atlassian.net" className="w-56" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-default-500">
+                Project keys
+                <Input value={jira.projects}
+                  onChange={(e) => setJira({ ...jira, projects: e.target.value })}
+                  placeholder="PLAT, WEB" className="w-32" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-default-500">
+                Email (Cloud)
+                <Input value={jira.email}
+                  onChange={(e) => setJira({ ...jira, email: e.target.value })}
+                  placeholder="bot@acme.com" className="w-44" autoComplete="off" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-default-500">
+                API token
+                <Input type="password" value={jira.token}
+                  onChange={(e) => setJira({ ...jira, token: e.target.value })}
+                  className="w-44" autoComplete="off" />
+              </label>
+              <Button onPress={() => void onCreateJira()} isDisabled={create.isPending}>
+                Connect
+              </Button>
+            </div>
+          </Card.Content>
+        </Card>
+      </section>
+
+      <section aria-label="Connect GitLab">
+        <Card>
+          <Card.Header className="p-4 pb-0">
+            <Card.Title>Connect GitLab</Card.Title>
+            <Card.Description>
+              Project ids sync issues + merge requests. Works with gitlab.com
+              or a self-hosted base URL.
+            </Card.Description>
+          </Card.Header>
+          <Card.Content className="space-y-3 p-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex flex-col gap-1 text-xs text-default-500">
+                Source name
+                <Input value={gl.name}
+                  onChange={(e) => setGl({ ...gl, name: e.target.value })}
+                  placeholder="e.g. acme-gitlab" className="w-40" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-default-500">
+                Project ids (comma-separated)
+                <Input value={gl.projects}
+                  onChange={(e) => setGl({ ...gl, projects: e.target.value })}
+                  placeholder="42, 87" className="w-40" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-default-500">
+                Base URL (optional)
+                <Input value={gl.baseUrl}
+                  onChange={(e) => setGl({ ...gl, baseUrl: e.target.value })}
+                  placeholder="https://gitlab.example.com" className="w-56" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-default-500">
+                Access token
+                <Input type="password" value={gl.token}
+                  onChange={(e) => setGl({ ...gl, token: e.target.value })}
+                  placeholder="glpat-…" className="w-44" autoComplete="off" />
+              </label>
+              <Button onPress={() => void onCreateGitlab()} isDisabled={create.isPending}>
                 Connect
               </Button>
             </div>
