@@ -32,7 +32,7 @@ jobs:
           # credentials, connectors, retry
           out=$(go test -cover ./ai/... ./internal/credentials ./internal/connectors/... ./services/api/internal/auth ./services/ingestion/internal/retry)
           echo "$out"
-          low=$(echo "$out" | awk '/coverage:/ { match($0, /[0-9.]+(?=%)/, m); if (m[0]+0 < 30) { print $2 " " m[0]"%" } }')
+          low=$(echo "$out" | awk '$1 == "ok" && /coverage:/ { match($0, /[0-9.]+%/, m); sub(/%/, "", m[0]); if (m[0]+0 < 30) { print $2 " " m[0]"%" } }')
           if [ -n "$low" ]; then echo "coverage below 30% floor:"; echo "$low"; exit 1; fi
       - name: Build
         run: go build ./...
@@ -97,7 +97,7 @@ jobs:
         run: |
           curl -sf http://localhost:8080/metrics | grep -q workscope_ && echo "api metrics ok"
       - name: Scan images (Trivy)
-        uses: aquasecurity/trivy-action@v0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: workscope-golang-api:latest
           severity: CRITICAL,HIGH
