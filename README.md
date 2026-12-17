@@ -100,7 +100,8 @@ are AES-256-GCM encrypted at rest and never returned by the API.
 | Engineering | `/engineering/{overview,issues,issue-trends,pull-requests,review-metrics}` |
 | Operations | `/operations/{overview,requests,resolution-times,trends}` |
 | Analytics | `GET /analytics/metrics` — versioned metric definitions catalogue |
-| Admin | `/admin/users`, `/admin/data-quality{,/{id}/resolve}`, `/admin/identity-candidates{,/{id}}` |
+| Admin | `/admin/users`, `/admin/data-quality{,/{id}/resolve}`, `/admin/identity-candidates{,/{id}}`, `/admin/audit-logs`, `/admin/organisation` |
+| Intelligence | `POST /intelligence/query`, `GET /intelligence/conversations{,/{id}}` — AI analyst (§7): evidence-backed answers via a deny-by-default tool registry |
 
 Conventions: `{data, meta}` envelopes, error envelope `{error:{code,message}}`,
 `from`/`to`/`granularity`/`page`/`page_size` query params, `meta.metric_keys`
@@ -117,13 +118,15 @@ integration writes and `/admin/*` are admin-only. Session tokens are opaque
 ```bash
 make test               # unit tests (in-container)
 make test-integration   # api e2e + pipeline suite vs real postgres
+make eval-ai            # AI golden-dataset eval vs real postgres
 ./scripts/dev.ps1 itest # same on Windows
 ```
 
 Integration tests need the compose postgres running and use the
-`INTEGRATION_DATABASE_URL` env var + `//go:build integration` tag. CI
-(`.github/workflows/ci.yml`) runs vet + unit tests + a postgres-backed
-integration job on every push.
+`INTEGRATION_DATABASE_URL` env var + `//go:build integration` tag. The AI
+eval uses `DATABASE_URL` + `//go:build evaluation` and self-provisions its
+schema + fixtures. CI (`.github/workflows/ci.yml`) runs vet + unit tests +
+a postgres-backed integration job + the eval on every push.
 
 ## Design tenets
 
@@ -143,8 +146,8 @@ integration job on every push.
 | 1 | Foundation: auth, RBAC, audit, migrations | ✅ done |
 | 2 | Connector framework, CSV + GitHub ingestion, sync lifecycle | ✅ done |
 | 3 | Canonical model, identity resolution, analytics APIs | ✅ done |
-| 4 | React frontend | next |
-| 5 | AI analyst (tool calling, evidence) | planned |
+| 4 | React frontend | ✅ done |
+| 5 | AI analyst (tool calling, evidence) | ✅ done — scripted provider (D-020) |
 | 6 | Production readiness (perf, security, CI/CD) | planned |
 | 7 | Post-MVP connectors (Jira, GitLab, Calendar) | planned |
 

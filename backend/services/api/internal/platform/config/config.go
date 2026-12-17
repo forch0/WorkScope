@@ -20,6 +20,7 @@ type Config struct {
 	SessionTTL          time.Duration
 	CredentialKey       string // base64 key for AES-GCM credential encryption
 	UploadDir           string // shared volume for CSV uploads
+	IntelligenceRetentionDays int // conversation retention window (SECURITY.md)
 }
 
 func Load() (Config, error) {
@@ -33,6 +34,7 @@ func Load() (Config, error) {
 		SessionTTL:          getEnvDuration("SESSION_TTL", 24*time.Hour),
 		CredentialKey:       os.Getenv("CREDENTIAL_ENCRYPTION_KEY"),
 		UploadDir:           getEnv("UPLOAD_DIR", "/data/uploads"),
+		IntelligenceRetentionDays: getEnvInt("INTELLIGENCE_RETENTION_DAYS", 90),
 	}
 	return cfg, cfg.validate()
 }

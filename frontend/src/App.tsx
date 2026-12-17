@@ -48,6 +48,9 @@ const AdminAuditLogsPage = lazy(() =>
 const AdminOrganisationPage = lazy(() =>
   import("./pages/admin/OrganisationPage").then((m) => ({ default: m.AdminOrganisationPage })),
 );
+const IntelligencePage = lazy(() =>
+  import("./pages/IntelligencePage").then((m) => ({ default: m.IntelligencePage })),
+);
 const PlaceholderPage = lazy(() =>
   import("./pages/PlaceholderPage").then((m) => ({ default: m.PlaceholderPage })),
 );
@@ -72,7 +75,7 @@ export default function App() {
           }
         >
           <Route index element={<OverviewPage />} />
-          <Route path="intelligence" element={<PlaceholderPage title="AI Analyst" note="Arrives in Phase 5 once /intelligence/* endpoints exist." />} />
+          <Route path="intelligence" element={<IntelligencePage />} />
           <Route path="engineering" element={<EngOverviewPage />} />
           <Route path="engineering/issues" element={<EngIssuesPage />} />
           <Route path="engineering/pull-requests" element={<EngPrsPage />} />

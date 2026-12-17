@@ -33,6 +33,13 @@ test-docker:  ## Unit tests in-container (no local Go needed)
 		-v workscope-gobuildcache:/root/.cache/go-build -w /src \
 		golang:1.26-alpine go test ./...
 
+eval-ai:      ## AI eval suite: golden dataset against compose postgres
+	docker run --rm --network $(NETWORK) \
+		-v "$(CURDIR)/backend:/src" -v workscope-gomodcache:/go/pkg/mod \
+		-v workscope-gobuildcache:/root/.cache/go-build -w /src \
+		-e "DATABASE_URL=postgres://workscope:workscope_dev_password@postgres:5432/workscope?sslmode=disable" \
+		golang:1.26-alpine go test -tags=evaluation -v ./ai/evaluation/
+
 vet-docker:   ## go vet in-container
 	docker run --rm -v "$(CURDIR)/backend:/src" -v workscope-gomodcache:/go/pkg/mod \
 		-v workscope-gobuildcache:/root/.cache/go-build -w /src \

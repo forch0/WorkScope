@@ -215,3 +215,44 @@ export interface OrgDepartment {
   teams: { id: string; name: string }[];
   member_count: number;
 }
+
+// --- Intelligence (§7) -------------------------------------------------------
+
+export interface AiFigure {
+  label: string;
+  value: unknown;
+  unit?: string;
+}
+
+export interface AiEvidence {
+  tool: string;
+  metric_keys: string[];
+  reporting_period: { from: string; to: string };
+  source: string;
+  dashboard_link?: string;
+}
+
+export interface AiAnswer {
+  conversation_id: string;
+  answer: string;
+  figures: AiFigure[];
+  evidence: AiEvidence[];
+  interpretation?: string;
+  dashboard_links: string[];
+  refused: boolean;
+  refusal_reason?: string;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConversationMessage {
+  id: number;
+  role: "user" | "assistant";
+  content: { text?: string } | AiAnswer;
+  created_at: string;
+}

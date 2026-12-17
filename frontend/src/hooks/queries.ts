@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "../lib/api";
 import type {
+  AiAnswer,
   AuditLogRow,
+  Conversation,
+  ConversationMessage,
   DataSource,
   DqFinding,
   EngineeringOverview,
@@ -255,6 +258,38 @@ export function useOrganisation() {
     queryKey: ["admin", "organisation"],
     queryFn: () =>
       api.get<Envelope<OrgDepartment[]>>("/admin/organisation"),
+  });
+}
+
+// --- Intelligence (§7) -------------------------------------------------------
+
+export function useConversations() {
+  return useQuery({
+    queryKey: ["intelligence", "conversations"],
+    queryFn: () =>
+      api.get<Envelope<Conversation[]>>("/intelligence/conversations"),
+  });
+}
+
+export function useConversation(id: string | undefined) {
+  return useQuery({
+    queryKey: ["intelligence", "conversations", id],
+    enabled: !!id,
+    queryFn: () =>
+      api.get<Envelope<{ conversation: Conversation; messages: ConversationMessage[] }>>(
+        `/intelligence/conversations/${id}`,
+      ),
+  });
+}
+
+export function useAskQuestion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { question: string; conversation_id?: string }) =>
+      api.post<Envelope<AiAnswer>>("/intelligence/query", body).then((e) => e.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["intelligence", "conversations"] });
+    },
   });
 }
 

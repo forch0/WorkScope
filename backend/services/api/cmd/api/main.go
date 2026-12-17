@@ -12,13 +12,16 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"workscope/ai"
+	"workscope/ai/tools"
 	"workscope/internal/credentials"
 	"workscope/internal/datasources"
 	"workscope/services/api/internal/admin"
-	"workscope/services/api/internal/analytics"
 	"workscope/services/api/internal/auth"
 	"workscope/services/api/internal/engineering"
 	"workscope/services/api/internal/integrations"
+	"workscope/services/api/internal/intelligence"
+	"workscope/services/api/internal/metricdefs"
 	"workscope/services/api/internal/operations"
 	"workscope/services/api/internal/platform/config"
 	"workscope/internal/db"
@@ -151,7 +154,7 @@ func registerRoutes(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool) {
 	mux.Handle("GET /api/v1/operations/resolution-times", requireAuth(opsRole(http.HandlerFunc(ops.ResolutionTimes))))
 	mux.Handle("GET /api/v1/operations/trends", requireAuth(opsRole(http.HandlerFunc(ops.Trends))))
 
-	defs := analytics.NewDefinitionsHandler(pool)
+	defs := metricdefs.NewHandler(pool)
 	mux.Handle("GET /api/v1/analytics/metrics", requireAuth(http.HandlerFunc(defs.List)))
 
 	adminH := admin.NewHandler(pool)
@@ -162,10 +165,19 @@ func registerRoutes(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool) {
 	mux.Handle("GET /api/v1/admin/audit-logs", requireAuth(requireAdmin(http.HandlerFunc(adminH.AuditLogs))))
 	mux.Handle("GET /api/v1/admin/organisation", requireAuth(requireAdmin(http.HandlerFunc(adminH.Organisation))))
 
-	// Placeholder routes per spec §10.5 — handlers land in Phases 5/7.
+	// Intelligence (§7): AI analyst — any authenticated user; tool-level
+	// permissions are enforced inside the registry (§12.6).
+	aiStore := ai.NewStore(pool)
+	orch := ai.NewOrchestrator(ai.Scripted{}, tools.NewRegistry(pool), aiStore)
+	ih2 := intelligence.NewHandler(orch, aiStore, auth.NewAuditor(pool),
+		cfg.IntelligenceRetentionDays, logging.New(cfg.LogLevel, cfg.Production()))
+	mux.Handle("POST /api/v1/intelligence/query", requireAuth(http.HandlerFunc(ih2.Query)))
+	mux.Handle("GET /api/v1/intelligence/conversations", requireAuth(http.HandlerFunc(ih2.Conversations)))
+	mux.Handle("GET /api/v1/intelligence/conversations/{id}", requireAuth(http.HandlerFunc(ih2.Conversation)))
+
+	// Placeholder routes per spec §10.5 — handlers land in Phase 7.
 	// 501 keeps the OpenAPI surface honest early.
 	for _, route := range []string{
-		"POST /api/v1/intelligence/query",
 		"GET /api/v1/delivery/overview",
 		"GET /api/v1/delivery/work-items",
 		"GET /api/v1/delivery/cycle-time",

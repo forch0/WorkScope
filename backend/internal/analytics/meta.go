@@ -3,13 +3,10 @@ package analytics
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"workscope/services/api/internal/platform/httpx"
 )
 
 // MetricDefinition is a catalogue row (§6: metric definitions must be
@@ -24,17 +21,8 @@ type MetricDefinition struct {
 	Version    int             `json:"version"`
 }
 
-type DefinitionsHandler struct {
-	pool *pgxpool.Pool
-}
-
-func NewDefinitionsHandler(pool *pgxpool.Pool) *DefinitionsHandler {
-	return &DefinitionsHandler{pool: pool}
-}
-
-// List serves GET /api/v1/analytics/metrics (?domain= filter).
-func (h *DefinitionsHandler) List(w http.ResponseWriter, r *http.Request) {
-	domain := r.URL.Query().Get("domain")
+// ListDefinitions returns the metric catalogue, optionally filtered by domain.
+func ListDefinitions(ctx context.Context, pool *pgxpool.Pool, domain string) ([]MetricDefinition, error) {
 	query := `SELECT key, domain, name, unit, definition, filters, version
 	          FROM metric_definitions`
 	args := []any{}
@@ -42,35 +30,27 @@ func (h *DefinitionsHandler) List(w http.ResponseWriter, r *http.Request) {
 		query += ` WHERE domain = $1`
 		args = append(args, domain)
 	}
-	query += ` ORDER BY domain, key`
-
-	rows, err := h.pool.Query(r.Context(), query, args...)
+	rows, err := pool.Query(ctx, query+` ORDER BY domain, key`, args...)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "internal_error", "could not list metrics")
-		return
+		return nil, err
 	}
-	defs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (MetricDefinition, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (MetricDefinition, error) {
 		var d MetricDefinition
 		err := row.Scan(&d.Key, &d.Domain, &d.Name, &d.Unit, &d.Definition, &d.Filters, &d.Version)
 		return d, err
 	})
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "internal_error", "could not list metrics")
-		return
-	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"data": defs})
 }
 
 // Meta is the response envelope header every analytical endpoint returns —
 // carries reporting period + freshness for §5.2 lineage/verifiability.
 type Meta struct {
-	Range       Range            `json:"range"`
-	Granularity Granularity      `json:"granularity,omitempty"`
-	GeneratedAt time.Time        `json:"generated_at"`
-	Metrics     []string         `json:"metric_keys,omitempty"`
-	Page        *PageMeta        `json:"page,omitempty"`
-	Previous    *Range           `json:"previous_range,omitempty"`
-	Freshness   *Freshness       `json:"freshness,omitempty"`
+	Range       Range      `json:"range"`
+	Granularity Granularity `json:"granularity,omitempty"`
+	GeneratedAt time.Time  `json:"generated_at"`
+	Metrics     []string   `json:"metric_keys,omitempty"`
+	Page        *PageMeta  `json:"page,omitempty"`
+	Previous    *Range     `json:"previous_range,omitempty"`
+	Freshness   *Freshness `json:"freshness,omitempty"`
 }
 
 type PageMeta struct {

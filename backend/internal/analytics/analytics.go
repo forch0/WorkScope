@@ -1,6 +1,7 @@
 // Package analytics provides shared query plumbing for the analytical
 // endpoints: reporting-period parsing, granularity bucketing, pagination,
 // period comparison, and the metric-definitions catalogue (§6, §11.13).
+// Shared by the api service handlers and the AI tool layer (backend/ai).
 package analytics
 
 import (
@@ -27,6 +28,11 @@ const (
 
 // TruncExpr maps to Postgres date_trunc unit.
 func (g Granularity) TruncExpr() string { return string(g) }
+
+// Valid reports whether g is a known granularity.
+func (g Granularity) Valid() bool {
+	return g == Day || g == Week || g == Month
+}
 
 // Params are the common analytical query parameters.
 type Params struct {
@@ -66,12 +72,11 @@ func ParseParams(r *http.Request) (Params, error) {
 	p.Range = Range{From: from, To: to}
 
 	if g := q.Get("granularity"); g != "" {
-		switch Granularity(g) {
-		case Day, Week, Month:
-			p.Granularity = Granularity(g)
-		default:
+		gr := Granularity(g)
+		if !gr.Valid() {
 			return p, ErrBadParams
 		}
+		p.Granularity = gr
 	}
 	if s := q.Get("page"); s != "" {
 		if p.Page, err = strconv.Atoi(s); err != nil || p.Page < 1 {
