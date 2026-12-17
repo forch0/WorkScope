@@ -1,176 +1,173 @@
 # WorkScope
 
-**Organisational Operations Intelligence Platform** — connects fragmented
-business systems (GitHub, HR/CSV records, later Jira), normalises their data
-into a consistent organisational model, and serves verifiable analytics on top.
-An evidence-backed AI analyst and a React dashboard follow in later phases.
+**Organisational operations intelligence.** WorkScope pulls fragmented
+business data — GitHub, GitLab, Jira, HR/CSV exports — through one connector
+framework into a canonical model, and serves verifiable, role-scoped
+analytics plus an evidence-backed AI analyst on top.
 
-Data flows one way — **connectors → staging → canonical model → analytics** —
-with every row carrying lineage (`data_source_id`, `external_id`,
-`sync_run_id`) so any metric can be traced back to the record that produced it.
-
-## Repository layout
+Every metric can be traced back to the record that produced it. Every AI
+answer cites the tool call and data behind it. Every ingestion run is
+idempotent, resumable, and auditable.
 
 ```text
-├── backend/                    Go module (go 1.26)
-│   ├── services/
-│   │   ├── api/                REST API — auth, integrations, analytics, admin
-│   │   └── ingestion/          sync worker — scheduler, pipeline, retry
-│   ├── internal/               shared by both services
-│   │   ├── connectors/         provider contract + csvsync & github impls
-│   │   ├── credentials/        AES-256-GCM for connector secrets
-│   │   ├── datasources/        sources, sync_runs/jobs, external_records
-│   │   └── db/                 pool + embedded migrations
-│   └── ai/                     AI tool layer (Phase 5)
-├── frontend/                   React + TypeScript (Phase 4)
-├── docs/                       spec, implementation plan, OpenAPI, decisions
-├── deployments/                Dockerfiles
-├── scripts/                    dev.ps1 (Windows dev without make)
-└── docker-compose.yml          postgres + api + ingestion
+ connectors ──▶ staging (hashed) ──▶ canonical model ──▶ analytics ──▶ AI tools
+   github           content-hash        lineage:            REST         deny-by-
+   gitlab           diff + skip         org_id,             {data,meta}  default
+   jira             external_records    source,             envelope     registry
+   csv                                 sync_run_id
+                      ▲                                              │
+               sync_jobs queue (SELECT ... FOR UPDATE SKIP LOCKED) ──┘
 ```
+
+## Highlights
+
+- **Connector framework** — one contract (`Fetch(cursor) → staged records`),
+  four implementations (GitHub, GitLab, Jira, CSV). Each handles auth,
+  pagination, incremental cursors, rate-limit backoff, and health checks.
+  Adding a provider is a day, not a project — GitLab was written as the
+  proof.
+- **Idempotent ingestion with lineage** — raw payloads land hashed in
+  `external_records`; unchanged rows skip, changed rows upsert into
+  canonical tables keyed on provider external IDs, each stamped with
+  `sync_run_id`. Re-syncing is a verified no-op.
+- **Identity resolution without auto-merges** — connector accounts link to
+  members through `verified / suggested / unmapped` states. Fuzzy matches
+  queue for human review; nothing silently merges.
+- **Deny-by-default AI analyst** — the LLM layer can only call a typed tool
+  registry (JSON-schema args, role→domain permissions). Tools call the same
+  service functions as the REST endpoints, so the AI and the dashboard can
+  never disagree. Refusals are first-class answers.
+- **Production readiness** — Prometheus metrics on both services, OTel
+  traces (opt-in), provisioned Grafana dashboard, govulncheck + Trivy +
+  coverage floor in CI, perf tests asserting p95 against latency budgets.
+- **Privacy by construction** — analytics expose org/team aggregates only.
+  No per-person productivity query exists anywhere in the surface.
+
+## Stack
+
+| Layer | Tech |
+|---|---|
+| Backend | Go 1.26, stdlib `net/http`, pgx/v5, golang-migrate |
+| Frontend | React 19, TypeScript strict, Vite, HeroUI, Tailwind 4, TanStack Query/Table, Recharts |
+| AI | provider interface + scripted provider (swap-in point for a real LLM), tool registry, eval harness |
+| Data | Postgres 16 — canonical model, sessions, audit, sync queue |
+| Infra | Docker Compose, Prometheus, Grafana, OTel/OTLP |
+| CI | vet, unit + coverage floor, integration, AI eval, perf, govulncheck, Trivy, compose smoke |
 
 ## Quickstart
 
-Requires Docker. Local Go is **not** needed — builds and tests run in
-`golang:1.26-alpine` containers (module + build caches are persisted in the
-`workscope-gomodcache` / `workscope-gobuildcache` volumes).
+Requires Docker; no local Go needed.
 
 ```bash
-docker compose up --build        # postgres + api + ingestion
-curl http://localhost:8080/readyz  # {"status":"ready"}
+docker compose up --build          # postgres, api, ingestion, frontend, prometheus, grafana
+docker compose exec api /bin/api seed   # demo org (idempotent)
 ```
 
-The API auto-applies migrations at boot (currently 6). Seed the demo org
-(idempotent — safe to re-run):
+| Surface | URL | Credentials |
+|---|---|---|
+| Dashboard | http://localhost:3100 | `acme` / `admin@acme.test` / `workscope-dev` |
+| API | http://localhost:8080 | `GET /healthz`, `GET /readyz`, `GET /metrics` |
+| Grafana | http://localhost:3300 | `admin` / `workscope-dev` |
+| Prometheus | http://localhost:9090 | — |
 
 ```bash
-docker compose exec api /bin/api seed
-```
-
-Demo credentials (dev only — override via env):
-organisation `acme`, `admin@acme.test` / `viewer@acme.test`, password
-`workscope-dev`.
-
-```bash
-# log in (returns {"token": "..."} — send it as a Bearer token)
+# API login -> Bearer token
 TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"organisation":"acme","email":"admin@acme.test","password":"workscope-dev"}' \
   | python -c 'import json,sys; print(json.load(sys.stdin)["token"])')
-
-curl http://localhost:8080/api/v1/auth/me -H "Authorization: Bearer $TOKEN"
 ```
 
-Windows without make: `./scripts/dev.ps1 <dev|down|psql|seed|test|itest|build>`.
-
-## Ingest data in ~30 seconds (CSV)
+### Ingest data in ~30s (CSV)
 
 ```bash
-# 1. upload a CSV -> returns {"path": "/data/uploads/<id>.csv"}
+# 1. upload (profile: members | operational_requests)
 PATH=$(curl -s -X POST http://localhost:8080/api/v1/integrations/uploads \
-  -H "Authorization: Bearer $TOKEN" -F file=@requests.csv \
+  -H "Authorization: Bearer $TOKEN" -F profile=operational_requests -F file=@requests.csv \
   | python -c 'import json,sys; print(json.load(sys.stdin)["data"]["path"])')
 
-# 2. create a source (sync auto-queues; profiles: workforce_members |
-#    operational_requests)
+# 2. create the source — sync auto-queues on the worker
 curl -X POST http://localhost:8080/api/v1/integrations \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d "{\"provider\":\"csv\",\"name\":\"ops\",\"configuration\":{\"path\":\"$PATH\",\"profile\":\"operational_requests\"}}"
 
-# 3. the worker picks it up -> check run history
-curl "http://localhost:8080/api/v1/integrations/<source-id>/sync-runs" \
-  -H "Authorization: Bearer $TOKEN"
-
-# 4. analytics
+# 3. watch the run, then query analytics
 curl "http://localhost:8080/api/v1/operations/overview?from=2025-11-01&to=2025-11-30" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-GitHub sources work the same way — `{"provider":"github", "configuration":
-{"owner":"acme","repos":["api","web"]}, "credentials":{"token":"ghp_..."}}`
-(`GITHUB_BASE_URL` can point the connector at a fixture/proxy). Credentials
-are AES-256-GCM encrypted at rest and never returned by the API.
+GitHub/GitLab/Jira sources work the same way — credentials are AES-256-GCM
+encrypted at rest and never returned by the API. A scripted demo dataset
+(250 members, ~1,150 ops requests, a GitHub fixture) is generated by
+`scripts/gen_demo_dataset.py` — see `docs/DEMO.md` for the walkthrough.
 
 ## API surface
 
 | Area | Routes |
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
-| Integrations | CRUD `+/integrations{,/{id}}`, uploads, `/{id}/sync`, `/{id}/sync-runs`, `/{id}/health` |
+| Integrations | CRUD `/integrations{,/{id}}`, uploads, `/{id}/sync`, `/{id}/sync-runs`, `/{id}/health` |
 | Engineering | `/engineering/{overview,issues,issue-trends,pull-requests,review-metrics}` |
 | Operations | `/operations/{overview,requests,resolution-times,trends}` |
-| Delivery | `/delivery/{overview,work-items,cycle-time,lead-time,work-in-progress}` — Jira-backed §6.2 metrics |
-| Analytics | `GET /analytics/metrics` — versioned metric definitions catalogue |
+| Delivery | `/delivery/{overview,work-items,cycle-time,lead-time,work-in-progress}` — Jira-backed |
+| Intelligence | `POST /intelligence/query`, `GET /intelligence/conversations{,/{id}}` |
 | Admin | `/admin/users`, `/admin/data-quality{,/{id}/resolve}`, `/admin/identity-candidates{,/{id}}`, `/admin/audit-logs`, `/admin/organisation` |
-| Intelligence | `POST /intelligence/query`, `GET /intelligence/conversations{,/{id}}` — AI analyst (§7): evidence-backed answers via a deny-by-default tool registry |
+| Meta | `GET /analytics/metrics` — versioned metric-definitions catalogue |
 
-Conventions: `{data, meta}` envelopes, error envelope `{error:{code,message}}`,
-`from`/`to`/`granularity`/`page`/`page_size` query params, `meta.metric_keys`
-links every response to the definitions catalogue. Full contract:
-[`docs/api/openapi.yaml`](docs/api/openapi.yaml).
-
-**RBAC** — roles: `administrator`, `executive`, `department_manager`,
-`operations_analyst`, `engineering_analyst`, `viewer`. Reads are role-scoped;
-integration writes and `/admin/*` are admin-only. Session tokens are opaque
-256-bit values; only their SHA-256 is stored.
+Conventions: `{data, meta}` envelope (range, granularity, metric keys,
+freshness, pagination), `{error:{code,message}}` on failure. RBAC roles:
+`administrator`, `executive`, `department_manager`, `operations_analyst`,
+`engineering_analyst`, `viewer`. Full contract: `docs/api/openapi.yaml`.
 
 ## Testing
 
+Five tiers, all green:
+
 ```bash
-make test               # unit tests (in-container)
-make test-integration   # api e2e + security pack vs real postgres
-make test-perf          # §14.5 perf pack (p95 vs §13 targets)
-make eval-ai            # AI golden-dataset eval vs real postgres
-make e2e                # §14.3 sequence against the running stack
-make vuln               # govulncheck dependency scan
-./scripts/dev.ps1 itest # same on Windows
+make test               # unit
+make test-integration   # API e2e + §14.4 security pack vs real postgres
+make test-perf          # §14.5 perf pack — p95 asserted vs §13 budgets
+make eval-ai            # AI golden-dataset eval (17 cases) vs real postgres
+make e2e                # §14.3 sequence — 24 checks against the live stack
 ```
 
-Integration tests need the compose postgres running and use the
-`INTEGRATION_DATABASE_URL` env var + `//go:build integration` tag. The AI
-eval uses `DATABASE_URL` + `//go:build evaluation` and self-provisions its
-schema + fixtures. Perf uses `INTEGRATION_DATABASE_URL` + `//go:build perf`.
-CI (`.github/workflows/ci.yml`) runs vet + unit + coverage floor +
-govulncheck, the integration + eval + perf jobs against a postgres service,
-and a compose smoke with Trivy image scan on every push.
+The eval suite recomputes every figure the AI reports against the service
+layer — it caught four real bugs during development (intent collision,
+schema-illegal args, denial semantics, figure typing). The perf pack asserts
+p95 < 500ms on reads and < 3s on analytics; current numbers are far under.
 
-## Design tenets
+## Repository layout
 
-- **Idempotent ingestion** — re-syncs upsert on `(source, external_id)`;
-  verified live (run 2 → `records_processed: 0`).
-- **No auto-merges of uncertain identities** — fuzzy matches queue for admin
-  review (`member_identities` + data-quality findings).
-- **Privacy by construction** — analytics expose only repo/org aggregates;
-  no per-person productivity queries exist.
-- **Postgres-only infra** — sync scheduling uses `FOR UPDATE SKIP LOCKED`;
-  no Redis/queue dependency.
+```text
+backend/                 one Go module
+  services/api/          REST API (migrations embedded, auto-applied)
+  services/ingestion/    sync worker — scheduler, pipeline, retry
+  internal/              connectors, credentials (AES-GCM), datasources,
+                         analytics/engineering/operations/delivery services,
+                         observability, db
+  ai/                    provider iface, orchestrator, tool registry, eval
+frontend/                React + TS SPA (route-level code splitting)
+deployments/             Dockerfiles, nginx conf, monitoring stack
+scripts/                 dev.ps1, e2e.py, gen_demo_dataset.py
+docs/                    spec, implementation plans, decision log, runbooks
+docker-compose.yml       dev stack (prod profile: docker-compose.prod.yml)
+```
+
+## Decisions worth reading
+
+The engineering log in `docs/DECISIONS.md` records the reasoning behind the
+load-bearing choices — DB-checked sessions over JWT (D-009), the sync queue
+in Postgres instead of a broker (D-015), deny-by-default tool permissions
+(D-021), scripted-over-real LLM provider (D-020), per-org status mapping for
+Jira workflows (D-023). `docs/CASE_STUDY.md` covers the hardest problems
+honestly.
 
 ## Status
 
-| Phase | Scope | State |
-|---|---|---|
-| 1 | Foundation: auth, RBAC, audit, migrations | ✅ done |
-| 2 | Connector framework, CSV + GitHub ingestion, sync lifecycle | ✅ done |
-| 3 | Canonical model, identity resolution, analytics APIs | ✅ done |
-| 4 | React frontend | ✅ done |
-| 5 | AI analyst (tool calling, evidence, eval suite) | ✅ done |
-| 6 | Production readiness (observability, security, perf, CI/CD, docs) | ✅ done |
-| 7 | Jira → delivery analytics + GitLab connector | ✅ done (Calendar deferred, D-024) |
+All 7 phases complete and verified end-to-end (24/24 e2e checks on the
+running stack). Google Calendar is the one deliberate deferral — it needs a
+real OAuth app and has no analytics consumer yet (D-024).
 
-**Observability:** `GET /metrics` on api (:8080) + worker (:8090); Grafana
-dashboards at :3300, Prometheus at :9090. OTel traces opt in via
-`OTEL_EXPORTER_OTLP_ENDPOINT`. Catalogue: [`docs/METRICS.md`](docs/METRICS.md).
+## License
 
-## Docs
-
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — system map + design rationale
-- [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) — canonical schema guide
-- [`docs/RUNBOOK.md`](docs/RUNBOOK.md) — operate it: backup, rotate, outages
-- [`docs/METRICS.md`](docs/METRICS.md) — Prometheus series catalogue
-- [`docs/API.md`](docs/API.md) + [`docs/api/openapi.yaml`](docs/api/openapi.yaml) — REST contract
-- [`docs/DEMO.md`](docs/DEMO.md) — §19 demo walkthrough + dataset stories
-- [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md) — hardest decisions, honestly
-- [`SECURITY.md`](SECURITY.md) — auth model, RBAC matrix, credential lifecycle, AI governance
-- `docs/Implementation-Plan/` — phased plan, QA strategy, "10/10 bar", retrospectives
-- [`docs/DECISIONS.md`](docs/DECISIONS.md) — engineering decision log (D-001…D-025)
-- [`CHANGELOG.md`](CHANGELOG.md) — per-phase release notes
+MIT — see [LICENSE](LICENSE).
