@@ -32,10 +32,10 @@ func fakeGitLab(t *testing.T, issueCount, mrCount int) *httptest.Server {
 		if !checkAuth(w, r) {
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"username": "bot"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"username": "bot"})
 	})
 	mux.HandleFunc("GET /projects/42", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(glProject{ID: 42, Name: "app", PathWithNS: "acme/app", DefaultBranch: "main"})
+		_ = json.NewEncoder(w).Encode(glProject{ID: 42, Name: "app", PathWithNS: "acme/app", DefaultBranch: "main"})
 	})
 	paged := func(w http.ResponseWriter, r *http.Request, total int, emit func(i int) map[string]any) {
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
@@ -48,7 +48,7 @@ func fakeGitLab(t *testing.T, issueCount, mrCount int) *httptest.Server {
 		if end < total {
 			w.Header().Set("X-Next-Page", strconv.Itoa(page+1))
 		}
-		json.NewEncoder(w).Encode(items)
+		_ = json.NewEncoder(w).Encode(items)
 	}
 	mux.HandleFunc("GET /projects/42/issues", func(w http.ResponseWriter, r *http.Request) {
 		paged(w, r, issueCount, func(i int) map[string]any {
@@ -92,7 +92,9 @@ func TestFetchProjectsIssuesMRs(t *testing.T) {
 		t.Fatalf("projects stage: %+v", res.Records)
 	}
 	var repo map[string]any
-	json.Unmarshal(res.Records[0].Payload, &repo)
+	if err := json.Unmarshal(res.Records[0].Payload, &repo); err != nil {
+		t.Fatal(err)
+	}
 	if repo["full_name"] != "acme/app" {
 		t.Fatalf("repo payload: %v", repo)
 	}
@@ -105,7 +107,9 @@ func TestFetchProjectsIssuesMRs(t *testing.T) {
 		t.Fatalf("issues: %d", len(res.Records))
 	}
 	var issue map[string]any
-	json.Unmarshal(res.Records[0].Payload, &issue)
+	if err := json.Unmarshal(res.Records[0].Payload, &issue); err != nil {
+		t.Fatal(err)
+	}
 	if issue["state"] != "open" || issue["repo_external_id"] != float64(42) {
 		t.Fatalf("issue payload not translated to canonical shape: %v", issue)
 	}
@@ -126,7 +130,9 @@ func TestFetchProjectsIssuesMRs(t *testing.T) {
 		t.Fatalf("mrs: %d hasMore=%v", len(res.Records), res.HasMore)
 	}
 	var mr map[string]any
-	json.Unmarshal(res.Records[0].Payload, &mr)
+	if err := json.Unmarshal(res.Records[0].Payload, &mr); err != nil {
+		t.Fatal(err)
+	}
 	if mr["state"] != "merged" || mr["merged_at"] == nil {
 		t.Fatalf("mr payload: %v", mr)
 	}

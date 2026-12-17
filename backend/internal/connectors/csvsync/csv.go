@@ -61,7 +61,7 @@ func (c *Connector) Validate(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("csv: cannot open %s: %w", c.path, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	r := csv.NewReader(f)
 	headers, err := r.Read()
 	if err != nil {
@@ -125,7 +125,7 @@ func (c *Connector) parse() ([]connectors.Record, error) {
 	if err != nil {
 		return nil, fmt.Errorf("csv: cannot open %s: %w", c.path, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	r := csv.NewReader(f)
 	headers, err := r.Read()

@@ -23,6 +23,7 @@ jobs:
         uses: golangci/golangci-lint-action@v8
         with:
           working-directory: backend
+          version: v2.16.0
       - name: Test
         run: go test ./...
       - name: Coverage floor (core logic)
@@ -96,7 +97,7 @@ jobs:
         run: |
           curl -sf http://localhost:8080/metrics | grep -q workscope_ && echo "api metrics ok"
       - name: Scan images (Trivy)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.30.0
         with:
           image-ref: workscope-golang-api:latest
           severity: CRITICAL,HIGH

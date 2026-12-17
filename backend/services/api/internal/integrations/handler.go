@@ -70,7 +70,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	if !providers[req.Provider] {
 		httpx.Error(w, http.StatusBadRequest, "validation_failed",
-			fmt.Sprintf("provider must be one of: github, gitlab, jira, csv"))
+			"provider must be one of: github, gitlab, jira, csv")
 		return
 	}
 	if req.Name == "" {
@@ -284,7 +284,7 @@ func (h *Handler) UploadCSV(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "validation_failed", "file field is required")
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	// Validate headers before persisting the file.
 	data, err := io.ReadAll(io.LimitReader(file, 64<<20))

@@ -25,7 +25,7 @@ func cfg(owner string, repos []string) connectors.Config {
 func fakeGitHub(t *testing.T, issueCount, pullCount int) *httptest.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /repos/acme/app", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(ghRepo{ID: 1001, Name: "app", FullName: "acme/app", DefaultBranch: "main"})
+		_ = json.NewEncoder(w).Encode(ghRepo{ID: 1001, Name: "app", FullName: "acme/app", DefaultBranch: "main"})
 	})
 	mux.HandleFunc("GET /repos/acme/app/issues", func(w http.ResponseWriter, r *http.Request) {
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
@@ -48,7 +48,7 @@ func fakeGitHub(t *testing.T, issueCount, pullCount int) *httptest.Server {
 			items = []map[string]any{}
 		}
 		w.Header().Set("X-RateLimit-Remaining", "4990")
-		json.NewEncoder(w).Encode(items)
+		_ = json.NewEncoder(w).Encode(items)
 	})
 	mux.HandleFunc("GET /repos/acme/app/pulls", func(w http.ResponseWriter, r *http.Request) {
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
@@ -65,17 +65,17 @@ func fakeGitHub(t *testing.T, issueCount, pullCount int) *httptest.Server {
 		if items == nil {
 			items = []map[string]any{}
 		}
-		json.NewEncoder(w).Encode(items)
+		_ = json.NewEncoder(w).Encode(items)
 	})
 	mux.HandleFunc("GET /user", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer test-token" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"login": "bot"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"login": "bot"})
 	})
 	mux.HandleFunc("GET /rate_limit", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"resources": map[string]any{}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"resources": map[string]any{}})
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -108,7 +108,6 @@ func TestFetchWalksAllStages(t *testing.T) {
 			}
 		}
 		if !fr.HasMore {
-			cursor = fr.NextCursor
 			break
 		}
 		cursor = fr.NextCursor

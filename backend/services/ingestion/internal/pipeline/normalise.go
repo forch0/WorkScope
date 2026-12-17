@@ -110,7 +110,7 @@ func (n *normaliser) upsertIssue(ctx context.Context, externalID string, payload
 	if err != nil {
 		return err
 	}
-	return n.resolveIdentities(ctx, "github", p.ghLogins.all())
+	return n.resolveIdentities(ctx, "github", p.all())
 }
 
 func (n *normaliser) upsertPullRequest(ctx context.Context, externalID string, payload []byte) error {
@@ -142,7 +142,7 @@ func (n *normaliser) upsertPullRequest(ctx context.Context, externalID string, p
 	if err != nil {
 		return err
 	}
-	return n.resolveIdentities(ctx, "github", p.ghLogins.all())
+	return n.resolveIdentities(ctx, "github", p.all())
 }
 
 // CSV member rows: upsert department/team by name, then the member keyed on

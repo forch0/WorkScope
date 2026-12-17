@@ -5,6 +5,7 @@
 package observability
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -89,18 +90,25 @@ var (
 )
 
 // Register attaches all platform metrics plus a pgx pool collector to reg.
-// Called once at service startup; safe to call on the default registerer.
+// Idempotent: a second registration (e.g. a second test server in the same
+// process) reuses the already-registered collectors.
 func Register(reg prometheus.Registerer, pool *pgxpool.Pool) {
-	for _, c := range []prometheus.Collector{
+	collectors := []prometheus.Collector{
 		HTTPRequests, HTTPDuration, SyncRecords, SyncRunDuration,
 		RateLimitEvents, JobRetries, JobsInFlight,
 		IntelligenceQueries, IntelligenceQueryDuration,
 		IntelligenceToolDuration, IntelligenceToolFailures,
-	} {
-		reg.MustRegister(c)
 	}
 	if pool != nil {
-		reg.MustRegister(&poolCollector{pool: pool})
+		collectors = append(collectors, &poolCollector{pool: pool})
+	}
+	for _, c := range collectors {
+		if err := reg.Register(c); err != nil {
+			var are prometheus.AlreadyRegisteredError
+			if !errors.As(err, &are) {
+				panic(err)
+			}
+		}
 	}
 }
 

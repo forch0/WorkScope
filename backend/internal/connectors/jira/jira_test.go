@@ -29,10 +29,10 @@ func fakeJira(t *testing.T, issueCount int) *httptest.Server {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"accountId": "abc"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"accountId": "abc"})
 	})
 	mux.HandleFunc("GET /project/search", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{
+		_ = json.NewEncoder(w).Encode(map[string]any{
 			"isLast": true, "startAt": 0, "total": 2,
 			"values": []map[string]any{
 				{"id": "10000", "key": "PLAT", "name": "Platform"},
@@ -71,7 +71,7 @@ func fakeJira(t *testing.T, issueCount int) *httptest.Server {
 				},
 			})
 		}
-		json.NewEncoder(w).Encode(map[string]any{
+		_ = json.NewEncoder(w).Encode(map[string]any{
 			"startAt": startAt, "maxResults": maxResults,
 			"total": issueCount, "issues": issues,
 		})
@@ -100,7 +100,9 @@ func TestValidateAndProjectFilter(t *testing.T) {
 		t.Fatalf("entity: %s", res.Records[0].EntityType)
 	}
 	var p jiraProject
-	json.Unmarshal(res.Records[0].Payload, &p)
+	if err := json.Unmarshal(res.Records[0].Payload, &p); err != nil {
+		t.Fatal(err)
+	}
 	if p.Key != "PLAT" {
 		t.Fatalf("unconfigured project leaked: %s", p.Key)
 	}

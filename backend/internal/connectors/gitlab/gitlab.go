@@ -78,7 +78,7 @@ func (c *Connector) get(ctx context.Context, path string, out any) (*http.Respon
 	if err != nil {
 		return nil, fmt.Errorf("gitlab request: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusTooManyRequests {
 		var after time.Duration

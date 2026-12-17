@@ -67,7 +67,6 @@ func run() error {
 	defer pool.Close()
 	log.Info("database connected")
 
-	observability.Register(prometheus.DefaultRegisterer, pool)
 	shutdownTracing, err := observability.InitTracing(ctx, "workscope-api", cfg.OTLPEndpoint)
 	if err != nil {
 		return fmt.Errorf("init tracing: %w", err)
@@ -101,6 +100,7 @@ func run() error {
 
 func newServer(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool) *http.Server {
 	mux := http.NewServeMux()
+	observability.Register(prometheus.DefaultRegisterer, pool)
 	registerRoutes(mux, cfg, pool)
 	return &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.Port),

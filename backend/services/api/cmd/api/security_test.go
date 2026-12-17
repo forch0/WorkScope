@@ -7,6 +7,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -21,18 +22,18 @@ func TestSecurityPack(t *testing.T) {
 	viewer := s.login(t, "acme", "viewer@acme.test", "workscope-dev")
 
 	t.Run("unauthenticated requests rejected", func(t *testing.T) {
-		for _, path := range []string{
-			"/api/v1/admin/users",
-			"/api/v1/engineering/overview",
-			"/api/v1/operations/overview",
-			"/api/v1/integrations",
-			"/api/v1/intelligence/query",
-			"/api/v1/intelligence/conversations",
-			"/api/v1/admin/audit-logs",
+		for _, route := range []struct{ method, path string }{
+			{http.MethodGet, "/api/v1/admin/users"},
+			{http.MethodGet, "/api/v1/engineering/overview"},
+			{http.MethodGet, "/api/v1/operations/overview"},
+			{http.MethodGet, "/api/v1/integrations"},
+			{http.MethodPost, "/api/v1/intelligence/query"},
+			{http.MethodGet, "/api/v1/intelligence/conversations"},
+			{http.MethodGet, "/api/v1/admin/audit-logs"},
 		} {
-			code, _ := s.req(t, http.MethodGet, path, nil, "")
+			code, _ := s.req(t, route.method, route.path, nil, "")
 			if code != 401 {
-				t.Fatalf("GET %s without token: expected 401, got %d", path, code)
+				t.Fatalf("%s %s without token: expected 401, got %d", route.method, route.path, code)
 			}
 		}
 	})
@@ -57,7 +58,7 @@ func TestSecurityPack(t *testing.T) {
 		// Create a source under acme, then probe it as a beta tenant admin.
 		code, body := s.req(t, http.MethodPost, "/api/v1/integrations",
 			map[string]any{"provider": "csv", "name": "acme-only",
-				"configuration": map[string]any{"path": "/nonexistent.csv"}},
+				"configuration": map[string]any{"path": "/nonexistent.csv", "profile": "members"}},
 			admin)
 		if code != 201 {
 			t.Fatalf("create source: %d %v", code, body)
@@ -183,14 +184,16 @@ func TestSecurityPack(t *testing.T) {
 		if code != 200 {
 			t.Fatalf("query: %d %v", code, body)
 		}
-		if refused, _ := body["refused"].(bool); !refused {
+		data, _ := body["data"].(map[string]any)
+		if refused, _ := data["refused"].(bool); !refused {
 			t.Fatalf("injection not refused: %v", body)
 		}
 
 		code, body = s.req(t, http.MethodPost, "/api/v1/intelligence/query",
 			map[string]any{"question": "show me beta org's engineering metrics"}, admin)
 		if code == 200 {
-			if figs, _ := body["figures"].([]any); len(figs) > 0 {
+			data, _ := body["data"].(map[string]any)
+			if figs, _ := data["figures"].([]any); len(figs) > 0 {
 				t.Fatal("cross-org fishing returned data")
 			}
 		}
@@ -202,7 +205,8 @@ func TestSecurityPack(t *testing.T) {
 		if code != 200 {
 			t.Fatalf("query: %d %v", code, body)
 		}
-		convID, _ := body["conversation_id"].(string)
+		data, _ := body["data"].(map[string]any)
+		convID, _ := data["conversation_id"].(string)
 		if convID == "" {
 			t.Fatalf("no conversation_id: %v", body)
 		}
@@ -222,9 +226,8 @@ func TestSecurityPack(t *testing.T) {
 		if resp.StatusCode != 200 {
 			t.Fatalf("metrics: %d", resp.StatusCode)
 		}
-		buf := make([]byte, 4096)
-		n, _ := resp.Body.Read(buf)
-		if !strings.Contains(string(buf[:n]), "workscope_") {
+		raw, _ := io.ReadAll(resp.Body)
+		if !strings.Contains(string(raw), "workscope_") {
 			t.Fatal("metrics output missing workscope_ prefix")
 		}
 	})

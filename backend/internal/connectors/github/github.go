@@ -83,7 +83,7 @@ func (c *Connector) get(ctx context.Context, path string, out any) (*http.Respon
 	if err != nil {
 		return nil, fmt.Errorf("github request: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if rl := rateLimitErr(resp); rl != nil {
 		return resp, rl
@@ -339,7 +339,7 @@ func (c *Connector) Fetch(ctx context.Context, rawCursor string) (connectors.Fet
 		}
 		return connectors.FetchResult{
 			Records: recs, NextCursor: next.String(),
-			HasMore:   !(next.stage == "pulls" && repoCount == 0),
+			HasMore:   next.stage != "pulls" || repoCount != 0,
 			RateLimit: rateLimitInfo(resp),
 		}, nil
 
