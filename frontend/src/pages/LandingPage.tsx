@@ -17,6 +17,7 @@ import {
   Timer,
   Users,
 } from "lucide-react";
+import { Logo } from "../components/Logo";
 import { ParticleField } from "../landing/ParticleField";
 import { CountUp } from "../landing/CountUp";
 import { useReveal } from "../landing/useReveal";
@@ -32,9 +33,8 @@ function LandingNav() {
   return (
     <header className="fixed inset-x-0 top-0 z-40 border-b border-line bg-bg/75 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
-        <Link to="/" className="flex items-center gap-2">
-          <span className="brand-gradient inline-block size-5 rounded-[5px]" aria-hidden />
-          <span className="font-semibold tracking-tight">WorkScope</span>
+        <Link to="/" className="flex items-center">
+          <Logo size={20} />
         </Link>
         <nav className="hidden items-center gap-6 text-sm text-fg-2 md:flex" aria-label="Sections">
           <a href="#loop" className="transition-colors hover:text-fg">The loop</a>

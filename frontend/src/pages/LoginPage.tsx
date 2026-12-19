@@ -5,6 +5,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "../lib/auth";
 import { ApiError } from "../lib/api";
+import { Logo } from "../components/Logo";
 import { Button, Card, Field, Input } from "../components/ui";
 
 const schema = z.object({
@@ -40,9 +41,8 @@ export function LoginPage() {
   return (
     <div className="convergence-wash flex min-h-screen items-center justify-center bg-bg p-4">
       <div className="w-full max-w-sm">
-        <Link to="/" className="mb-6 flex items-center justify-center gap-2">
-          <span className="brand-gradient inline-block size-6 rounded-[6px]" aria-hidden />
-          <span className="text-lg font-semibold tracking-tight">WorkScope</span>
+        <Link to="/" className="mb-6 flex items-center justify-center">
+          <Logo size={24} />
         </Link>
         <Card className="p-6">
           <h1 className="text-xl font-semibold tracking-tight">Sign in</h1>

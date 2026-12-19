@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Logo } from "../components/Logo";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 import type { Role } from "../lib/types";
@@ -189,11 +190,8 @@ export function AppLayout() {
           isMobile || !collapsed ? "px-4" : "justify-center px-2"
         } h-14`}
       >
-        <NavLink to="/" className="flex items-center gap-2">
-          <span className="brand-gradient inline-block size-5 rounded-[5px]" aria-hidden />
-          {(isMobile || !collapsed) && (
-            <span className="font-semibold tracking-tight">WorkScope</span>
-          )}
+        <NavLink to="/" className="flex items-center">
+          <Logo size={20} wordmark={isMobile || !collapsed} />
         </NavLink>
       </div>
       <NavItems
