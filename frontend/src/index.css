@@ -9,6 +9,29 @@
  * use raw hex; everything routes through these custom properties.
  */
 
+/* Tailwind v4 bridge — --color-* tokens become the bg/text/border utilities */
+@theme {
+  --color-bg: var(--bg-0);
+  --color-band: var(--bg-1);
+  --color-surface: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text-1);
+  --color-fg-2: var(--text-2);
+  --color-fg-3: var(--text-3);
+  --color-people: var(--people);
+  --color-systems: var(--systems);
+  --color-insight: var(--insight);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --font-sans: "Inter Tight Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", monospace;
+}
+
 :root {
   color-scheme: dark;
 
@@ -56,30 +79,6 @@
   --text-1: #0b1119;
   --text-2: #45546b;
   --text-3: #7d8ca3;
-}
-
-/* Tailwind v4 bridge — --color-* tokens become bg-*/text-*/border-* utilities */
-@theme inline {
-  --color-bg: var(--bg-0);
-  --color-band: var(--bg-1);
-  --color-surface: var(--surface-1);
-  --color-surface-2: var(--surface-2);
-  --color-surface-3: var(--surface-3);
-  --color-line: var(--border);
-  --color-line-strong: var(--border-strong);
-  --color-fg: var(--text-1);
-  --color-fg-2: var(--text-2);
-  --color-fg-3: var(--text-3);
-  --color-people: var(--people);
-  --color-systems: var(--systems);
-  --color-insight: var(--insight);
-  --color-warn: var(--warn);
-  --color-danger: var(--danger);
-  --color-accent: var(--accent);
-  --color-accent-2: var(--accent-2);
-
-  --font-sans: "Inter Tight Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", monospace;
 }
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
