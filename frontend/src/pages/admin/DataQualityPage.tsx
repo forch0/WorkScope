@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Button } from "@heroui/react";
 import { format, parseISO } from "date-fns";
 import { toast } from "sonner";
 import { Check } from "lucide-react";
+import { Button, PageHeader, StatusPill, statusTone } from "../../components/ui";
 import { DataTable } from "../../components/DataTable";
 import { ApiError } from "../../lib/api";
 import { useDataQuality, useResolveDq } from "../../hooks/queries";
@@ -16,11 +16,11 @@ export function AdminDataQualityPage() {
   const resolve = useResolveDq();
 
   const cols: ColumnDef<DqFinding, any>[] = [
-    { accessorKey: "issue_type", header: "Type" },
+    { accessorKey: "issue_type", header: "Type", cell: (c) => <span className="font-mono text-xs">{String(c.getValue())}</span> },
     { accessorKey: "entity_type", header: "Entity", cell: (c) => c.getValue() ?? "—" },
-    { accessorKey: "external_id", header: "External ID", cell: (c) => c.getValue() ?? "—" },
+    { accessorKey: "external_id", header: "External ID", cell: (c) => <span className="font-mono text-xs">{String(c.getValue() ?? "—")}</span> },
     { accessorKey: "source_name", header: "Source", cell: (c) => c.getValue() ?? "—" },
-    { accessorKey: "detail", header: "Detail" },
+    { accessorKey: "detail", header: "Detail", cell: (c) => <span className="text-fg">{String(c.getValue() ?? "")}</span> },
     {
       accessorKey: "detected_at",
       header: "Detected",
@@ -29,7 +29,12 @@ export function AdminDataQualityPage() {
     {
       accessorKey: "resolved_at",
       header: "Resolved",
-      cell: (c) => (c.getValue() ? format(parseISO(c.getValue()), "d MMM HH:mm") : "—"),
+      cell: (c) =>
+        c.getValue() ? (
+          <StatusPill tone="insight" label={format(parseISO(c.getValue()), "d MMM HH:mm")} />
+        ) : (
+          <StatusPill tone={statusTone("open")} label="open" />
+        ),
     },
     {
       id: "actions",
@@ -39,7 +44,7 @@ export function AdminDataQualityPage() {
           <Button
             size="sm"
             variant="ghost"
-            onPress={() =>
+            onClick={() =>
               resolve.mutate(c.row.original.id, {
                 onSuccess: () => toast.success("Finding resolved"),
                 onError: (e) =>
@@ -47,7 +52,7 @@ export function AdminDataQualityPage() {
               })
             }
           >
-            <Check className="size-4" aria-hidden />
+            <Check className="size-4 text-insight" aria-hidden />
             Resolve
           </Button>
         ),
@@ -56,17 +61,21 @@ export function AdminDataQualityPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Data quality</h1>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={unresolvedOnly}
-            onChange={(e) => { setUnresolvedOnly(e.target.checked); setPage(1); }}
-          />
-          Unresolved only
-        </label>
-      </header>
+      <PageHeader
+        title="Data quality"
+        description="Findings surfaced during normalisation — duplicates, orphans, unparseable rows"
+        actions={
+          <label className="flex items-center gap-2 text-sm text-fg-2">
+            <input
+              type="checkbox"
+              checked={unresolvedOnly}
+              onChange={(e) => { setUnresolvedOnly(e.target.checked); setPage(1); }}
+              className="accent-[#3ddc97]"
+            />
+            Unresolved only
+          </label>
+        }
+      />
       <DataTable
         data={dq.data?.data}
         columns={cols}
@@ -74,7 +83,8 @@ export function AdminDataQualityPage() {
         error={dq.error}
         page={dq.data?.meta?.page}
         onPageChange={setPage}
-        empty="No findings — data is clean"
+        emptyTitle="No findings"
+        empty="Data is clean"
       />
     </div>
   );

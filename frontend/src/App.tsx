@@ -3,6 +3,7 @@ import { Suspense, lazy, type ReactElement } from "react";
 import { useAuth } from "./lib/auth";
 import { AppLayout } from "./layouts/AppLayout";
 import { LoginPage } from "./pages/LoginPage";
+import { LandingPage } from "./pages/LandingPage";
 import { LoadingState } from "./components/states";
 
 // Route-level code-splitting — each page chunk loads on first visit.
@@ -66,8 +67,10 @@ export default function App() {
   return (
     <Suspense fallback={<LoadingState />}>
       <Routes>
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route
+          path="/app"
           element={
             <RequireAuth>
               <AppLayout />
@@ -90,7 +93,7 @@ export default function App() {
           <Route path="admin/identities" element={<AdminIdentitiesPage />} />
           <Route path="admin/audit-logs" element={<AdminAuditLogsPage />} />
           <Route path="admin/organisation" element={<AdminOrganisationPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to="/app" replace />} />
         </Route>
       </Routes>
     </Suspense>

@@ -3,7 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>WorkScope</title>
+    <meta name="description" content="WorkScope — workforce intelligence. People and system data converged into answers." />
+    <title>WorkScope — Workforce Intelligence</title>
+    <script>
+      // apply saved theme before paint to avoid a flash
+      (function () {
+        var saved = localStorage.getItem("workscope-theme");
+        var theme =
+          saved === "light" || saved === "dark"
+            ? saved
+            : window.matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark";
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

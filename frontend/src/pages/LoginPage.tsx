@@ -1,11 +1,11 @@
-import { Button, Card, Input } from "@heroui/react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "../lib/auth";
 import { ApiError } from "../lib/api";
+import { Button, Card, Field, Input } from "../components/ui";
 
 const schema = z.object({
   organisation: z.string().min(1, "Organisation slug is required"),
@@ -26,59 +26,46 @@ export function LoginPage() {
     defaultValues: { organisation: "acme" },
   });
 
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to="/app" replace />;
 
   const onSubmit = handleSubmit(async (values) => {
     try {
       await login(values.organisation, values.email, values.password);
-      navigate("/", { replace: true });
+      navigate("/app", { replace: true });
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : "Sign-in failed");
     }
   });
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-sm">
-        <Card.Header className="p-6 pb-0">
-          <Card.Title className="text-xl">WorkScope</Card.Title>
-          <Card.Description>Sign in to your organisation</Card.Description>
-        </Card.Header>
-        <Card.Content className="p-6">
-          <form onSubmit={onSubmit} className="space-y-4" noValidate>
-            <div className="space-y-1">
-              <label htmlFor="organisation" className="text-sm font-medium">
-                Organisation
-              </label>
+    <div className="convergence-wash flex min-h-screen items-center justify-center bg-bg p-4">
+      <div className="w-full max-w-sm">
+        <Link to="/" className="mb-6 flex items-center justify-center gap-2">
+          <span className="brand-gradient inline-block size-6 rounded-[6px]" aria-hidden />
+          <span className="text-lg font-semibold tracking-tight">WorkScope</span>
+        </Link>
+        <Card className="p-6">
+          <h1 className="text-xl font-semibold tracking-tight">Sign in</h1>
+          <p className="mt-1 text-sm text-fg-2">to your organisation's workspace</p>
+          <form onSubmit={onSubmit} className="mt-5 space-y-4" noValidate>
+            <Field label="Organisation" htmlFor="organisation" error={errors.organisation?.message}>
               <Input id="organisation" autoComplete="organization" {...register("organisation")} />
-              {errors.organisation && (
-                <p className="text-xs text-danger">{errors.organisation.message}</p>
-              )}
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="email" className="text-sm font-medium">
-                Email
-              </label>
+            </Field>
+            <Field label="Email" htmlFor="email" error={errors.email?.message}>
               <Input id="email" type="email" autoComplete="email" {...register("email")} />
-              {errors.email && (
-                <p className="text-xs text-danger">{errors.email.message}</p>
-              )}
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="password" className="text-sm font-medium">
-                Password
-              </label>
+            </Field>
+            <Field label="Password" htmlFor="password" error={errors.password?.message}>
               <Input id="password" type="password" autoComplete="current-password" {...register("password")} />
-              {errors.password && (
-                <p className="text-xs text-danger">{errors.password.message}</p>
-              )}
-            </div>
-            <Button type="submit" className="w-full" isDisabled={isSubmitting}>
+            </Field>
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? "Signing in…" : "Sign in"}
             </Button>
           </form>
-        </Card.Content>
-      </Card>
+          <p className="mt-4 border-t border-line pt-4 text-center font-mono text-xs text-fg-3">
+            demo: acme · admin@acme.test · workscope-dev
+          </p>
+        </Card>
+      </div>
     </div>
   );
 }

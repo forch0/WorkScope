@@ -1,4 +1,3 @@
-import { Button } from "@heroui/react";
 import { format, subDays } from "date-fns";
 import type { RangeFilter } from "../hooks/queries";
 
@@ -21,47 +20,50 @@ interface Props {
   onChange: (next: { from: string; to: string; granularity?: string }) => void;
 }
 
+const FIELD =
+  "rounded-md border border-line bg-surface-2 px-2 py-1 text-sm text-fg transition-colors hover:border-line-strong focus:border-line-strong focus:outline-none";
+
 // Date-range picker: preset windows + explicit from/to inputs + granularity.
 export function RangePicker({ from, to, granularity, onChange }: Props) {
   return (
     <div className="flex flex-wrap items-end gap-3">
       <div className="flex gap-1" role="group" aria-label="Range presets">
         {PRESETS.map((p) => (
-          <Button
+          <button
             key={p.days}
-            size="sm"
-            variant="ghost"
-            onPress={() => onChange({ ...defaultRange(p.days), granularity })}
+            type="button"
+            onClick={() => onChange({ ...defaultRange(p.days), granularity })}
+            className="rounded-md px-2.5 py-1 text-sm text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
           >
             {p.label}
-          </Button>
+          </button>
         ))}
       </div>
-      <label className="flex flex-col gap-1 text-xs text-default-500">
+      <label className="flex flex-col gap-1 text-xs text-fg-3">
         From
         <input
           type="date"
           value={from}
           onChange={(e) => onChange({ from: e.target.value, to, granularity })}
-          className="rounded-md border border-default-300 bg-transparent px-2 py-1 text-sm text-foreground"
+          className={FIELD}
         />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-default-500">
+      <label className="flex flex-col gap-1 text-xs text-fg-3">
         To
         <input
           type="date"
           value={to}
           onChange={(e) => onChange({ from, to: e.target.value, granularity })}
-          className="rounded-md border border-default-300 bg-transparent px-2 py-1 text-sm text-foreground"
+          className={FIELD}
         />
       </label>
       {granularity !== undefined && (
-        <label className="flex flex-col gap-1 text-xs text-default-500">
+        <label className="flex flex-col gap-1 text-xs text-fg-3">
           Granularity
           <select
             value={granularity}
             onChange={(e) => onChange({ from, to, granularity: e.target.value })}
-            className="rounded-md border border-default-300 bg-transparent px-2 py-1 text-sm text-foreground"
+            className={FIELD}
           >
             <option value="day">Day</option>
             <option value="week">Week</option>

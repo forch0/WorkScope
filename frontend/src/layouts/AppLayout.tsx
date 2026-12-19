@@ -1,21 +1,27 @@
-import { Button } from "@heroui/react";
 import {
   Activity,
   BarChart3,
+  ChevronsLeft,
+  ChevronsRight,
   FileClock,
   Gauge,
   GitPullRequest,
   KanbanSquare,
   LayoutDashboard,
   LogOut,
+  Menu,
+  Moon,
   Network,
   Plug,
   ShieldCheck,
   Sparkles,
+  Sun,
   Users,
 } from "lucide-react";
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { useTheme } from "../lib/theme";
 import type { Role } from "../lib/types";
 
 const ENG_ROLES: Role[] = ["administrator", "executive", "engineering_analyst", "viewer"];
@@ -35,105 +41,241 @@ interface NavGroup {
   items: NavItem[];
 }
 
-// Nav items are *hidden* by role, not just routes guarded — the tree per §8.1.
 const NAV: NavGroup[] = [
   {
     items: [
-      { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-      { to: "/intelligence", label: "Intelligence", icon: Sparkles },
+      { to: "/app", label: "Overview", icon: LayoutDashboard, end: true },
+      { to: "/app/intelligence", label: "Intelligence", icon: Sparkles },
     ],
   },
   {
     label: "Analytics",
     items: [
-      { to: "/engineering", label: "Engineering", icon: Gauge, roles: ENG_ROLES },
-      { to: "/engineering/issues", label: "Issues", icon: BarChart3, roles: ENG_ROLES },
-      { to: "/engineering/pull-requests", label: "Pull Requests", icon: GitPullRequest, roles: ENG_ROLES },
-      { to: "/delivery", label: "Delivery", icon: KanbanSquare, roles: ENG_ROLES },
-      { to: "/operations", label: "Operations", icon: Activity, roles: OPS_ROLES },
-      { to: "/operations/requests", label: "Requests", icon: Activity, roles: OPS_ROLES },
-      { to: "/operations/resolution", label: "Resolution", icon: Activity, roles: OPS_ROLES },
+      { to: "/app/engineering", label: "Engineering", icon: Gauge, roles: ENG_ROLES },
+      { to: "/app/engineering/issues", label: "Issues", icon: BarChart3, roles: ENG_ROLES },
+      { to: "/app/engineering/pull-requests", label: "Pull Requests", icon: GitPullRequest, roles: ENG_ROLES },
+      { to: "/app/delivery", label: "Delivery", icon: KanbanSquare, roles: ENG_ROLES },
+      { to: "/app/operations", label: "Operations", icon: Activity, roles: OPS_ROLES },
+      { to: "/app/operations/requests", label: "Requests", icon: Activity, roles: OPS_ROLES },
+      { to: "/app/operations/resolution", label: "Resolution", icon: Activity, roles: OPS_ROLES },
     ],
   },
   {
     label: "Manage",
     items: [
-      { to: "/integrations", label: "Integrations", icon: Plug },
-      { to: "/admin/organisation", label: "Organisation", icon: Network, roles: ADMIN_ROLES },
-      { to: "/admin/users", label: "Users & Roles", icon: Users, roles: ADMIN_ROLES },
-      { to: "/admin/data-quality", label: "Data Quality", icon: ShieldCheck, roles: ADMIN_ROLES },
-      { to: "/admin/identities", label: "Identity Review", icon: ShieldCheck, roles: ADMIN_ROLES },
-      { to: "/admin/audit-logs", label: "Audit Logs", icon: FileClock, roles: ADMIN_ROLES },
+      { to: "/app/integrations", label: "Integrations", icon: Plug },
+      { to: "/app/admin/organisation", label: "Organisation", icon: Network, roles: ADMIN_ROLES },
+      { to: "/app/admin/users", label: "Users & Roles", icon: Users, roles: ADMIN_ROLES },
+      { to: "/app/admin/data-quality", label: "Data Quality", icon: ShieldCheck, roles: ADMIN_ROLES },
+      { to: "/app/admin/identities", label: "Identity Review", icon: ShieldCheck, roles: ADMIN_ROLES },
+      { to: "/app/admin/audit-logs", label: "Audit Logs", icon: FileClock, roles: ADMIN_ROLES },
     ],
   },
 ];
 
-export function AppLayout() {
-  const { user, logout, hasRole } = useAuth();
+const COLLAPSED_KEY = "workscope-sidebar-collapsed";
 
-  const visible = (item: NavItem) =>
-    !item.roles || hasRole(...item.roles);
+function pageTitle(pathname: string): string {
+  let best = "";
+  for (const g of NAV) {
+    for (const i of g.items) {
+      const exact = i.end ? pathname === i.to : pathname.startsWith(i.to);
+      if (exact && i.label.length > best.length) best = i.label;
+    }
+  }
+  if (pathname.startsWith("/app/integrations/")) return "Integration detail";
+  return best || "Overview";
+}
 
+function NavItems({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  const { hasRole } = useAuth();
   return (
-    <div className="flex min-h-screen">
-      <aside className="flex w-56 shrink-0 flex-col border-r border-default-200 bg-surface">
-        <div className="px-4 py-4">
-          <span className="text-lg font-semibold tracking-tight">WorkScope</span>
-        </div>
-        <nav className="flex-1 space-y-4 px-2" aria-label="Primary">
-          {NAV.map((group, gi) => {
-            const items = group.items.filter(visible);
-            if (!items.length) return null;
-            return (
-              <div key={gi}>
-                {group.label && (
-                  <p className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-default-400">
-                    {group.label}
-                  </p>
-                )}
-                <ul className="space-y-0.5">
-                  {items.map((item) => (
-                    <li key={item.to}>
-                      <NavLink
-                        to={item.to}
-                        end={item.end}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors ${
-                            isActive
-                              ? "bg-accent/10 font-medium text-accent"
-                              : "text-default-600 hover:bg-default-100 hover:text-foreground"
-                          }`
-                        }
-                      >
-                        <item.icon className="size-4" aria-hidden />
-                        {item.label}
-                      </NavLink>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </nav>
-        <div className="border-t border-default-200 p-3">
-          <p className="truncate text-sm font-medium">{user?.display_name}</p>
-          <p className="truncate text-xs text-default-500">
-            {user?.roles.join(", ")}
-          </p>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mt-2 w-full justify-start"
-            onPress={() => void logout()}
+    <nav className="flex-1 space-y-5 overflow-y-auto px-2 py-4" aria-label="Primary">
+      {NAV.map((group, gi) => {
+        const items = group.items.filter(
+          (i) => !i.roles || hasRole(...i.roles),
+        );
+        if (!items.length) return null;
+        return (
+          <div key={gi}>
+            {group.label && !collapsed && (
+              <p className="px-2 pb-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-fg-3">
+                {group.label}
+              </p>
+            )}
+            <ul className="space-y-0.5">
+              {items.map((item) => (
+                <li key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    end={item.end}
+                    title={collapsed ? item.label : undefined}
+                    onClick={onNavigate}
+                    className={({ isActive }) =>
+                      `relative flex items-center gap-2.5 rounded-md py-1.5 text-sm transition-colors duration-150 ${
+                        collapsed ? "justify-center px-2" : "px-2.5"
+                      } ${
+                        isActive
+                          ? "bg-surface-2 font-medium text-fg"
+                          : "text-fg-2 hover:bg-surface-2 hover:text-fg"
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {isActive && (
+                          <span
+                            className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-accent"
+                            aria-hidden
+                          />
+                        )}
+                        <item.icon className="size-4 shrink-0" aria-hidden />
+                        {!collapsed && item.label}
+                      </>
+                    )}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+function ThemeToggle() {
+  const { resolved, toggle } = useTheme();
+  return (
+    <button
+      onClick={toggle}
+      aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+      className="rounded-md p-2 text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+    >
+      {resolved === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    </button>
+  );
+}
+
+export function AppLayout() {
+  const { user, logout } = useAuth();
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem(COLLAPSED_KEY) === "1",
+  );
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const title = useMemo(() => pageTitle(location.pathname), [location.pathname]);
+
+  useEffect(() => {
+    localStorage.setItem(COLLAPSED_KEY, collapsed ? "1" : "0");
+  }, [collapsed]);
+
+  useEffect(() => setMobileOpen(false), [location.pathname]);
+
+  const sidebar = (isMobile: boolean) => (
+    <aside
+      className={`flex h-full flex-col border-r border-line bg-band transition-[width] duration-200 ${
+        isMobile ? "w-60" : collapsed ? "w-16" : "w-60"
+      }`}
+    >
+      <div
+        className={`flex items-center border-b border-line ${
+          isMobile || !collapsed ? "px-4" : "justify-center px-2"
+        } h-14`}
+      >
+        <NavLink to="/" className="flex items-center gap-2">
+          <span className="brand-gradient inline-block size-5 rounded-[5px]" aria-hidden />
+          {(isMobile || !collapsed) && (
+            <span className="font-semibold tracking-tight">WorkScope</span>
+          )}
+        </NavLink>
+      </div>
+      <NavItems
+        collapsed={!isMobile && collapsed}
+        onNavigate={isMobile ? () => setMobileOpen(false) : undefined}
+      />
+      <div className={`border-t border-line p-3 ${!isMobile && collapsed ? "flex justify-center" : ""}`}>
+        {isMobile || !collapsed ? (
+          <>
+            <p className="truncate text-sm font-medium">{user?.display_name}</p>
+            <p className="truncate text-xs text-fg-3">{user?.roles.join(", ")}</p>
+            <button
+              onClick={() => void logout()}
+              className="mt-2 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+            >
+              <LogOut className="size-4" aria-hidden />
+              Sign out
+            </button>
+          </>
+        ) : (
+          <button
+            onClick={() => void logout()}
+            title="Sign out"
+            className="rounded-md p-2 text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
           >
             <LogOut className="size-4" aria-hidden />
-            Sign out
-          </Button>
+          </button>
+        )}
+      </div>
+    </aside>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-bg text-fg">
+      <div className="hidden shrink-0 md:block">{sidebar(false)}</div>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-40 md:hidden">
+          <div
+            className="absolute inset-0 bg-bg/70 backdrop-blur-sm"
+            onClick={() => setMobileOpen(false)}
+            aria-hidden
+          />
+          <div className="absolute inset-y-0 left-0">{sidebar(true)}</div>
         </div>
-      </aside>
-      <main className="min-w-0 flex-1 bg-background p-6">
-        <Outlet />
-      </main>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-bg/80 px-4 backdrop-blur md:px-6">
+          <div className="flex items-center gap-2">
+            <button
+              className="rounded-md p-2 text-fg-2 hover:bg-surface-2 hover:text-fg md:hidden"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Menu className="size-4" />
+            </button>
+            <nav className="flex items-center gap-1.5 text-sm" aria-label="Breadcrumb">
+              <span className="font-mono text-xs text-fg-3">workscope</span>
+              <span className="text-fg-3" aria-hidden>/</span>
+              <span className="font-medium text-fg">{title}</span>
+            </nav>
+          </div>
+          <div className="flex items-center gap-1">
+            <ThemeToggle />
+            <button
+              className="hidden rounded-md p-2 text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg md:block"
+              onClick={() => setCollapsed((c) => !c)}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {collapsed ? (
+                <ChevronsRight className="size-4" />
+              ) : (
+                <ChevronsLeft className="size-4" />
+              )}
+            </button>
+          </div>
+        </header>
+        <main className="min-w-0 flex-1 p-4 md:p-6">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

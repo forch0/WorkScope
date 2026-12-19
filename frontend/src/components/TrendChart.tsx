@@ -1,4 +1,3 @@
-import { Card } from "@heroui/react";
 import {
   CartesianGrid,
   Legend,
@@ -10,7 +9,8 @@ import {
   YAxis,
 } from "recharts";
 import { format, parseISO } from "date-fns";
-import { ErrorState, LoadingState } from "./states";
+import { Card, CardBody, CardHeader } from "./ui";
+import { ErrorState } from "./states";
 
 interface Series {
   key: string;
@@ -29,21 +29,18 @@ interface Props {
 }
 
 // Line chart with a text alternative: the same series rendered as a table
-// for screen readers / users who prefer data over visuals (§8.3, §13).
+// for screen readers / users who prefer data over visuals.
 export function TrendChart({ title, hint, data, xKey, series, isLoading, error }: Props) {
   return (
     <Card>
-      <Card.Header className="p-4 pb-0">
-        <Card.Title>{title}</Card.Title>
-        {hint && <Card.Description>{hint}</Card.Description>}
-      </Card.Header>
-      <Card.Content className="p-4">
+      <CardHeader title={title} description={hint} />
+      <CardBody>
         {isLoading ? (
-          <LoadingState />
+          <div className="skeleton h-64 rounded-[10px]" role="status" aria-label="Loading" />
         ) : error ? (
           <ErrorState error={error} />
         ) : !data?.length ? (
-          <p className="py-8 text-center text-sm text-default-500">No data in range</p>
+          <p className="py-8 text-center text-sm text-fg-3">No data in range</p>
         ) : (
           <>
             <div className="h-64" aria-hidden>
@@ -60,9 +57,17 @@ export function TrendChart({ title, hint, data, xKey, series, isLoading, error }
                       }
                     }}
                     fontSize={12}
+                    stroke="var(--text-3)"
                   />
-                  <YAxis allowDecimals={false} fontSize={12} />
+                  <YAxis allowDecimals={false} fontSize={12} stroke="var(--text-3)" />
                   <Tooltip
+                    contentStyle={{
+                      background: "var(--surface-1)",
+                      border: "1px solid var(--border)",
+                      borderRadius: "10px",
+                      color: "var(--text-1)",
+                      fontSize: "12px",
+                    }}
                     labelFormatter={(v) => {
                       try {
                         return format(parseISO(String(v)), "PP");
@@ -71,7 +76,7 @@ export function TrendChart({ title, hint, data, xKey, series, isLoading, error }
                       }
                     }}
                   />
-                  <Legend />
+                  <Legend wrapperStyle={{ fontSize: "12px", color: "var(--text-2)" }} />
                   {series.map((s) => (
                     <Line
                       key={s.key}
@@ -87,12 +92,12 @@ export function TrendChart({ title, hint, data, xKey, series, isLoading, error }
               </ResponsiveContainer>
             </div>
             <details className="mt-2">
-              <summary className="cursor-pointer text-xs text-default-500">
+              <summary className="cursor-pointer text-xs text-fg-3">
                 View as table
               </summary>
               <table className="mt-2 w-full text-xs">
                 <thead>
-                  <tr className="border-b border-default-200 text-left">
+                  <tr className="border-b border-line text-left">
                     <th scope="col" className="py-1 pr-2">Date</th>
                     {series.map((s) => (
                       <th key={s.key} scope="col" className="py-1 pr-2">
@@ -103,8 +108,8 @@ export function TrendChart({ title, hint, data, xKey, series, isLoading, error }
                 </thead>
                 <tbody>
                   {data.map((row, i) => (
-                    <tr key={i} className="border-b border-default-100">
-                      <td className="py-1 pr-2">
+                    <tr key={i} className="border-b border-line">
+                      <td className="py-1 pr-2 text-fg-2">
                         {(() => {
                           try {
                             return format(parseISO(String(row[xKey])), "PP");
@@ -114,7 +119,7 @@ export function TrendChart({ title, hint, data, xKey, series, isLoading, error }
                         })()}
                       </td>
                       {series.map((s) => (
-                        <td key={s.key} className="py-1 pr-2 tabular-nums">
+                        <td key={s.key} className="py-1 pr-2 font-mono tabular-nums text-fg-2">
                           {String(row[s.key] ?? "")}
                         </td>
                       ))}
@@ -125,7 +130,7 @@ export function TrendChart({ title, hint, data, xKey, series, isLoading, error }
             </details>
           </>
         )}
-      </Card.Content>
+      </CardBody>
     </Card>
   );
 }

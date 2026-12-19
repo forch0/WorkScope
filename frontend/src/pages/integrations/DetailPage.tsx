@@ -1,8 +1,8 @@
-import { Button, Card } from "@heroui/react";
 import { format, formatDistanceToNow, parseISO } from "date-fns";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { Button, Card, CardBody, CardHeader, PageHeader, StatusPill, statusTone } from "../../components/ui";
 import { DataTable } from "../../components/DataTable";
 import { ErrorState, LoadingState } from "../../components/states";
 import { ApiError } from "../../lib/api";
@@ -13,28 +13,11 @@ import type { ColumnDef } from "@tanstack/react-table";
 const fmt = (iso: string | null) => (iso ? format(parseISO(iso), "PPp") : "—");
 
 const cols: ColumnDef<SyncRun, any>[] = [
-  { accessorKey: "id", header: "Run" },
+  { accessorKey: "id", header: "Run", cell: (c) => <span className="font-mono text-xs">#{String(c.getValue()).slice(0, 8)}</span> },
   {
     accessorKey: "status",
     header: "Status",
-    cell: (c) => {
-      const s: string = c.getValue();
-      const bad = s === "FAILED";
-      const warn = s === "PARTIALLY_COMPLETED" || s === "RETRYING";
-      return (
-        <span
-          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-            bad
-              ? "bg-danger/10 text-danger"
-              : warn
-                ? "bg-warning/10 text-warning"
-                : "bg-success/10 text-success"
-          }`}
-        >
-          {s}
-        </span>
-      );
-    },
+    cell: (c) => <StatusPill tone={statusTone(String(c.getValue()))} label={String(c.getValue())} />,
   },
   {
     accessorKey: "started_at",
@@ -48,11 +31,24 @@ const cols: ColumnDef<SyncRun, any>[] = [
       const r = c.row.original;
       if (!r.completed_at) return "—";
       const ms = parseISO(r.completed_at).getTime() - parseISO(r.started_at).getTime();
-      return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
+      return (
+        <span className="font-mono tabular-nums">
+          {ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`}
+        </span>
+      );
     },
   },
-  { accessorKey: "records_processed", header: "Processed" },
-  { accessorKey: "records_failed", header: "Failed" },
+  { accessorKey: "records_processed", header: "Processed", cell: (c) => <span className="font-mono tabular-nums">{String(c.getValue())}</span> },
+  {
+    accessorKey: "records_failed",
+    header: "Failed",
+    cell: (c) =>
+      (c.getValue() as number) > 0 ? (
+        <span className="font-mono tabular-nums text-danger">{String(c.getValue())}</span>
+      ) : (
+        <span className="font-mono tabular-nums">0</span>
+      ),
+  },
   {
     accessorKey: "error_summary",
     header: "Error",
@@ -73,46 +69,51 @@ export function IntegrationDetailPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">{s.name}</h1>
-          <p className="text-sm text-default-500">
-            {s.provider} · {s.status} ·{" "}
-            {s.last_synced_at
-              ? `last synced ${formatDistanceToNow(parseISO(s.last_synced_at), { addSuffix: true })}`
-              : "never synced"}
-            {" "}· every {s.sync_interval_minutes}m
-          </p>
-        </div>
-        <Button
-          onPress={() =>
-            trigger.mutate(undefined, {
-              onSuccess: () => toast.success("Sync queued"),
-              onError: (e) =>
-                toast.error(e instanceof ApiError ? e.message : "Trigger failed"),
-            })
-          }
-          isDisabled={trigger.isPending}
-        >
-          <RefreshCw className="size-4" aria-hidden />
-          {trigger.isPending ? "Queueing…" : "Sync now"}
-        </Button>
-      </header>
+      <PageHeader
+        title={s.name}
+        description={
+          <span className="flex items-center gap-3">
+            <Link to="/app/integrations" className="text-fg-3 transition-colors hover:text-fg">
+              ← Integrations
+            </Link>
+            <span className="font-mono text-xs">{s.provider}</span>
+            <StatusPill tone={statusTone(s.status)} label={s.status} />
+            <span>
+              {s.last_synced_at
+                ? `last synced ${formatDistanceToNow(parseISO(s.last_synced_at), { addSuffix: true })}`
+                : "never synced"}{" "}
+              · every {s.sync_interval_minutes}m
+            </span>
+          </span>
+        }
+        actions={
+          <Button
+            onClick={() =>
+              trigger.mutate(undefined, {
+                onSuccess: () => toast.success("Sync queued"),
+                onError: (e) =>
+                  toast.error(e instanceof ApiError ? e.message : "Trigger failed"),
+              })
+            }
+            disabled={trigger.isPending}
+          >
+            <RefreshCw className="size-4" aria-hidden />
+            {trigger.isPending ? "Queueing…" : "Sync now"}
+          </Button>
+        }
+      />
 
       <Card>
-        <Card.Header className="p-4 pb-0">
-          <Card.Title>Synchronisation history</Card.Title>
-          <Card.Description>Newest first · refreshes every 15s</Card.Description>
-        </Card.Header>
-        <Card.Content className="p-4">
+        <CardHeader title="Synchronisation history" description="Newest first · refreshes every 15s" />
+        <CardBody>
           <DataTable
             data={runs.data?.data}
             columns={cols}
             isLoading={runs.isLoading}
             error={runs.error}
-            empty="No runs yet"
+            emptyTitle="No runs yet"
           />
-        </Card.Content>
+        </CardBody>
       </Card>
     </div>
   );

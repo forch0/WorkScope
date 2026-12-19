@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Button } from "@heroui/react";
 import { Download } from "lucide-react";
 import { format, parseISO } from "date-fns";
+import { Button, PageHeader, StatusPill, statusTone } from "../../components/ui";
 import { DataTable } from "../../components/DataTable";
 import { RangePicker, defaultRange } from "../../components/RangePicker";
 import { downloadCsv } from "../../lib/csv";
@@ -12,12 +12,23 @@ import type { ColumnDef } from "@tanstack/react-table";
 const fmt = (iso: string | null) =>
   iso ? format(parseISO(iso), "d MMM yyyy") : "—";
 
+const SELECT =
+  "rounded-md border border-line bg-surface-2 px-2 py-1 text-sm text-fg transition-colors hover:border-line-strong focus:border-line-strong focus:outline-none";
+
 const cols: ColumnDef<IssueRow, any>[] = [
-  { accessorKey: "external_id", header: "#" },
-  { accessorKey: "title", header: "Title" },
-  { accessorKey: "state", header: "State" },
+  {
+    accessorKey: "external_id",
+    header: "#",
+    cell: (c) => <span className="font-mono text-xs">{String(c.getValue())}</span>,
+  },
+  { accessorKey: "title", header: "Title", cell: (c) => <span className="text-fg">{String(c.getValue())}</span> },
+  {
+    accessorKey: "state",
+    header: "State",
+    cell: (c) => <StatusPill tone={statusTone(String(c.getValue()))} label={String(c.getValue())} />,
+  },
   { accessorKey: "category", header: "Category", cell: (c) => c.getValue() ?? "—" },
-  { accessorKey: "repository", header: "Repository" },
+  { accessorKey: "repository", header: "Repository", cell: (c) => <span className="font-mono text-xs">{String(c.getValue())}</span> },
   { accessorKey: "created_at", header: "Created", cell: (c) => fmt(c.getValue()) },
   { accessorKey: "closed_at", header: "Closed", cell: (c) => fmt(c.getValue()) },
 ];
@@ -42,54 +53,57 @@ export function EngIssuesPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Issues</h1>
-        <div className="flex items-end gap-3">
-          <label className="flex flex-col gap-1 text-xs text-default-500">
-            State
-            <select
-              value={state}
-              onChange={(e) => { setState(e.target.value); setPage(1); }}
-              className="rounded-md border border-default-300 bg-transparent px-2 py-1 text-sm"
+      <PageHeader
+        title="Issues"
+        description="Every tracked issue in range, filterable by state and repository"
+        actions={
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-xs text-fg-3">
+              State
+              <select
+                value={state}
+                onChange={(e) => { setState(e.target.value); setPage(1); }}
+                className={SELECT}
+              >
+                <option value="">All</option>
+                <option value="open">Open</option>
+                <option value="closed">Closed</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-fg-3">
+              Repository
+              <select
+                value={repo}
+                onChange={(e) => { setRepo(e.target.value); setPage(1); }}
+                className={SELECT}
+              >
+                <option value="">All</option>
+                {repoNames.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+            <RangePicker {...range} onChange={(r) => { setRange({ from: r.from, to: r.to }); setPage(1); }} />
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!issues.data?.data.length}
+              onClick={() =>
+                downloadCsv(
+                  "issues.csv",
+                  ["id", "title", "state", "category", "repository", "created_at", "closed_at"],
+                  (issues.data?.data ?? []).map((i) => [
+                    i.external_id, i.title, i.state, i.category, i.repository, i.created_at, i.closed_at,
+                  ]),
+                )
+              }
             >
-              <option value="">All</option>
-              <option value="open">Open</option>
-              <option value="closed">Closed</option>
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-default-500">
-            Repository
-            <select
-              value={repo}
-              onChange={(e) => { setRepo(e.target.value); setPage(1); }}
-              className="rounded-md border border-default-300 bg-transparent px-2 py-1 text-sm"
-            >
-              <option value="">All</option>
-              {repoNames.map((r) => (
-                <option key={r} value={r}>{r}</option>
-              ))}
-            </select>
-          </label>
-          <RangePicker {...range} onChange={(r) => { setRange({ from: r.from, to: r.to }); setPage(1); }} />
-          <Button
-            variant="ghost"
-            size="sm"
-            isDisabled={!issues.data?.data.length}
-            onPress={() =>
-              downloadCsv(
-                "issues.csv",
-                ["id", "title", "state", "category", "repository", "created_at", "closed_at"],
-                (issues.data?.data ?? []).map((i) => [
-                  i.external_id, i.title, i.state, i.category, i.repository, i.created_at, i.closed_at,
-                ]),
-              )
-            }
-          >
-            <Download className="size-4" aria-hidden />
-            Export
-          </Button>
-        </div>
-      </header>
+              <Download className="size-4" aria-hidden />
+              Export
+            </Button>
+          </div>
+        }
+      />
       <DataTable
         data={issues.data?.data}
         columns={cols}
@@ -97,7 +111,8 @@ export function EngIssuesPage() {
         error={issues.error}
         page={issues.data?.meta?.page}
         onPageChange={setPage}
-        empty="No issues in range — connect a GitHub source to populate"
+        emptyTitle="No issues in range"
+        empty="Connect a GitHub source to populate"
       />
     </div>
   );

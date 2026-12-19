@@ -1,2 +1,234 @@
 @import "tailwindcss";
-@import "@heroui/styles";
+@import "@fontsource-variable/inter-tight";
+@import "@fontsource-variable/jetbrains-mono";
+
+/*
+ * WorkScope design system — tokens.
+ * Metaphor: convergence. Two kinds of signal — people (cyan) and
+ * systems (violet) — converge into insight (mint). Components never
+ * use raw hex; everything routes through these custom properties.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* semantic domain colours */
+  --people: #4cc9f0;
+  --systems: #9d8df1;
+  --insight: #3ddc97;
+  --warn: #fbbf24;
+  --danger: #f97066;
+  --accent: var(--insight);
+  --accent-2: var(--people);
+
+  /* surfaces, text, borders */
+  --bg-0: #06090f;
+  --bg-1: #0b1119;
+  --surface-1: #101927;
+  --surface-2: #16202f;
+  --surface-3: #1d2a3e;
+  --border: #1e2b3f;
+  --border-strong: #2b3b54;
+  --text-1: #e8eef7;
+  --text-2: #94a6be;
+  --text-3: #70809a;
+
+  /* signature easing — fast glide, soft snap */
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --people: #0891b2;
+  --systems: #6d5fd3;
+  --insight: #0da271;
+  --warn: #d97706;
+  --danger: #dc2626;
+
+  --bg-0: #f2f5f9;
+  --bg-1: #fafbfd;
+  --surface-1: #ffffff;
+  --surface-2: #f6f8fb;
+  --surface-3: #edf1f7;
+  --border: #dde4ee;
+  --border-strong: #bfcce0;
+  --text-1: #0b1119;
+  --text-2: #45546b;
+  --text-3: #7d8ca3;
+}
+
+/* Tailwind v4 bridge — --color-* tokens become bg-*/text-*/border-* utilities */
+@theme inline {
+  --color-bg: var(--bg-0);
+  --color-band: var(--bg-1);
+  --color-surface: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text-1);
+  --color-fg-2: var(--text-2);
+  --color-fg-3: var(--text-3);
+  --color-people: var(--people);
+  --color-systems: var(--systems);
+  --color-insight: var(--insight);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+
+  --font-sans: "Inter Tight Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", monospace;
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+html {
+  font-family: var(--font-sans);
+  background: var(--bg-0);
+}
+
+body {
+  background: var(--bg-0);
+  color: var(--text-1);
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- signature utilities ---------- */
+
+/* grain overlay for hero surfaces — 3.5% opacity noise */
+.grain {
+  position: relative;
+}
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* convergence wash — cyan left, violet right ambient glow */
+.convergence-wash {
+  background:
+    radial-gradient(ellipse 60% 50% at 20% 30%, color-mix(in srgb, var(--people) 9%, transparent), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 80% 60%, color-mix(in srgb, var(--systems) 9%, transparent), transparent 70%);
+}
+
+/* brand gradient + headline gradient text */
+.brand-gradient {
+  background: linear-gradient(120deg, var(--people), var(--insight));
+}
+.text-gradient {
+  background: linear-gradient(120deg, var(--people), var(--insight));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* contrast scrim — keeps hero type readable over the particle field */
+.scrim::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 70% 60% at 50% 45%, color-mix(in srgb, var(--bg-0) 82%, transparent), transparent 100%);
+}
+
+/* skeleton shimmer — never a spinner */
+.skeleton {
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--surface-2) 25%,
+    var(--surface-3) 50%,
+    var(--surface-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-slide 1.2s var(--ease-settle) infinite;
+}
+@keyframes skeleton-slide {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* scroll reveal — JS adds .is-in via IntersectionObserver */
+.reveal {
+  opacity: 0;
+  translate: 0 28px;
+  transition:
+    opacity 0.7s var(--ease-settle),
+    translate 0.7s var(--ease-settle);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal.is-in {
+  opacity: 1;
+  translate: 0 0;
+}
+.reveal-x {
+  opacity: 0;
+  translate: -24px 0;
+  transition:
+    opacity 0.55s var(--ease-settle),
+    translate 0.55s var(--ease-settle);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal-x.is-in {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* status dot pulse for live indicators */
+.pulse-dot::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  margin-right: 6px;
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* ---------- accessibility non-negotiables ---------- */
+
+:focus-visible {
+  outline: 2px solid var(--border-strong);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .reveal,
+  .reveal-x {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes drawer-in {
+  from { translate: 40px 0; opacity: 0; }
+  to { translate: 0 0; opacity: 1; }
+}
+@keyframes modal-in {
+  from { translate: 0 12px; opacity: 0; }
+  to { translate: 0 0; opacity: 1; }
+}
+
+::selection {
+  background: color-mix(in srgb, var(--insight) 30%, transparent);
+}
