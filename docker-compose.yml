@@ -21,6 +21,7 @@ services:
       dockerfile: deployments/docker/Dockerfile.api
       args:
         VERSION: ${VERSION:-dev}
+    image: workscope-api:latest
     environment:
       APP_ENV: development
       PORT: 8080
@@ -42,6 +43,7 @@ services:
       dockerfile: deployments/docker/Dockerfile.ingestion
       args:
         VERSION: ${VERSION:-dev}
+    image: workscope-ingestion:latest
     environment:
       APP_ENV: development
       LOG_LEVEL: debug
@@ -61,6 +63,7 @@ services:
     build:
       context: .
       dockerfile: deployments/Dockerfile.frontend
+    image: workscope-frontend:latest
     ports:
       - "3100:80"
     depends_on:

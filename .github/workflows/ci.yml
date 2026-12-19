@@ -99,7 +99,7 @@ jobs:
       - name: Scan images (Trivy)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: workscope-golang-api:latest
+          image-ref: workscope-api:latest
           severity: CRITICAL,HIGH
           ignore-unfixed: true
       - name: Teardown
