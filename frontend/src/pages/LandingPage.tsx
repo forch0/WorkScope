@@ -165,8 +165,10 @@ function TheLoop() {
         />
         <ol className="relative grid gap-8 md:grid-cols-5 md:gap-4">
           <div
-            className="absolute left-0 right-0 top-5 hidden h-px md:block"
+            className="absolute top-5 hidden h-0.5 md:block"
             style={{
+              left: "20px",
+              right: "calc(20% - 20px)",
               background:
                 "linear-gradient(90deg, var(--people), var(--systems), var(--insight))",
             }}
@@ -318,7 +320,7 @@ function Pipeline() {
         />
         <div className="relative max-w-2xl">
           <div
-            className="absolute bottom-2 left-[9px] top-2 w-px"
+            className="absolute bottom-2 top-2 left-[9px] w-0.5"
             style={{
               background:
                 "linear-gradient(180deg, var(--people), var(--systems), var(--insight))",
